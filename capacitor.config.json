@@ -1,0 +1,6 @@
+{
+  "appId": "com.qtysuite.app",
+  "appName": "Qty Suite",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
