@@ -1,0 +1,6 @@
+{
+  "appId": "com.qualicatch.app",
+  "appName": "Qualicatch",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

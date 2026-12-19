@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qualicatch — Quality Gate Inspection</title>
+<link rel="stylesheet" href="libs/fonts.css">
+<script src="libs/chart.umd.js"></script>
+<script src="libs/jspdf.umd.min.js"></script>
+<script src="libs/jspdf.plugin.autotable.min.js"></script>
+<script src="libs/xlsx.full.min.js"></script>
+<script src="libs/html5-qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#0E1217; --panel:#161B22; --panel-2:#1C232C; --panel-3:#20293380;
+  --border:#2A3340; --border-soft:#232B35;
+  --text:#E9EEF3; --text-dim:#8B97A5; --text-faint:#5C6773;
+  --accent:#3B8EEA; --accent-dim:#1E3A5A; --accent-text:#DCEBFF;
+  --ok:#33B074; --ok-dim:#123424; --ok-text:#8FE6BB;
+  --ng:#E5484D; --ng-dim:#3A1518; --ng-text:#FFB4B7;
+  --na:#E0A030; --na-dim:#3A2C0E; --na-text:#F6D28A;
+  --amber-rework:#D98A2B;
+  --radius:10px;
+  --sans:'Bai Jamjuree',system-ui,sans-serif;
+  --mono:'Bai Jamjuree',system-ui,sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;}
+body{
+  background:var(--bg); color:var(--text); font-family:var(--sans);
+  font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;}
+::selection{background:var(--accent-dim);}
+#app{min-height:100vh; display:flex;}
+a{color:var(--accent);}
+
+/* ---------- Login ---------- */
+.login-screen{
+  min-height:100vh; width:100%; display:flex; align-items:center; justify-content:center;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, #16324a30, transparent 60%),
+    radial-gradient(1000px 500px at 110% 110%, #4a220e30, transparent 60%),
+    var(--bg);
+  padding:24px;
+}
+.login-card{
+  width:100%; max-width:420px; background:var(--panel); border:1px solid var(--border);
+  border-radius:14px; padding:36px 32px; position:relative; overflow:hidden;
+}
+.login-card::before{
+  content:""; position:absolute; top:0; left:0; right:0; height:3px;
+  background:linear-gradient(90deg,#3B8EEA,#33B074,#E0A030,#E5484D);
+}
+.login-brand{display:flex; align-items:center; gap:10px; margin-bottom:6px;}
+.login-brand .mark{
+  width:34px;height:34px;border-radius:8px;background:var(--accent-dim);
+  display:flex;align-items:center;justify-content:center;color:var(--accent-text);
+  font-family:var(--mono); font-weight:600; font-size:15px; border:1px solid #2E4A66;
+}
+.login-brand h1{font-size:19px; margin:0; font-weight:600; letter-spacing:.2px;}
+.login-sub{color:var(--text-dim); font-size:13px; margin:0 0 26px 0;}
+.role-toggle{display:flex; gap:8px; margin-bottom:18px;}
+.role-btn{
+  flex:1; padding:12px; border-radius:8px; border:1px solid var(--border); background:var(--panel-2);
+  color:var(--text-dim); cursor:pointer; font-size:13.5px; font-weight:500; text-align:left;
+}
+.role-btn small{display:block; color:var(--text-faint); font-weight:400; margin-top:2px; font-size:11.5px;}
+.role-btn.active{border-color:var(--accent); background:var(--accent-dim); color:var(--accent-text);}
+.role-btn.active small{color:#9FC4EE;}
+.field{margin-bottom:14px;}
+.field label{display:block; font-size:12px; color:var(--text-dim); margin-bottom:6px; font-weight:500;}
+input[type=text],input[type=password],input[type=number],input[type=date],input[type=email],select,textarea{
+  width:100%; background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+  border-radius:8px; padding:10px 12px; font-size:13.5px; font-family:inherit; outline:none;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim);}
+input[readonly]{opacity:.75; cursor:not-allowed;}
+.btn{
+  border:1px solid var(--border); background:var(--panel-2); color:var(--text); padding:10px 16px;
+  border-radius:8px; font-size:13.5px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+}
+.btn:hover{border-color:#3A4656;}
+.btn:disabled{opacity:.4; cursor:not-allowed;}
+.btn-primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+.btn-primary:hover{background:#4C99EC;}
+.btn-ok{background:var(--ok); border-color:var(--ok); color:#04170D;}
+.btn-ng{background:var(--ng); border-color:var(--ng); color:#fff;}
+.btn-block{width:100%; justify-content:center;}
+.btn-ghost{background:transparent;}
+.btn-sm{padding:6px 10px; font-size:12.5px;}
+.login-error{color:var(--ng-text); font-size:12.5px; margin:-6px 0 14px;}
+.login-footnote{margin-top:20px; font-size:11.5px; color:var(--text-faint); line-height:1.6;}
+
+/* ---------- Shell ---------- */
+.sidebar{
+  width:212px; background:var(--panel); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; padding:18px 12px; flex-shrink:0;
+}
+.brand-row{display:flex; align-items:center; gap:10px; padding:4px 8px 20px;}
+.brand-row .mark{width:28px;height:28px;border-radius:7px;background:var(--accent-dim);display:flex;align-items:center;justify-content:center;color:var(--accent-text);font-family:var(--mono);font-weight:600;font-size:13px;border:1px solid #2E4A66;}
+.brand-row .company-logo{width:28px;height:28px;border-radius:7px;object-fit:cover;}
+.brand-row span{font-weight:600; font-size:14.5px;}
+.nav-group{margin-bottom:18px;}
+.nav-label{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-faint); padding:0 10px; margin-bottom:6px;}
+.nav-item{
+  display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; color:var(--text-dim);
+  cursor:pointer; font-size:13.5px; font-weight:500; margin-bottom:2px;
+}
+.nav-item:hover{background:var(--panel-2); color:var(--text);}
+.nav-item.active{background:var(--accent-dim); color:var(--accent-text);}
+.nav-item .dot{width:6px;height:6px;border-radius:50%;background:currentColor; opacity:.5;}
+.sidebar-foot{margin-top:auto; padding:10px; border-top:1px solid var(--border-soft); font-size:11.5px; color:var(--text-faint);}
+.sidebar-foot b{color:var(--text-dim); display:block; font-size:12.5px;}
+
+.main{flex:1; display:flex; flex-direction:column; min-width:0; height:100vh; overflow:hidden;}
+.topbar{
+  height:58px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;
+  padding:0 22px; flex-shrink:0; gap:16px;
+}
+.topbar-title{font-size:15px; font-weight:600;}
+.topbar-title span{color:var(--text-faint); font-weight:400; font-size:12.5px; display:block; margin-top:1px;}
+.topbar-right{display:flex; align-items:center; gap:10px;}
+.chip{
+  display:inline-flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--border);
+  padding:6px 10px; border-radius:20px; font-size:12px; color:var(--text-dim);
+}
+.chip b{color:var(--text); font-weight:600;}
+.avatar{
+  width:30px;height:30px;border-radius:50%; background:var(--panel-2); border:1px solid var(--border);
+  display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; color:var(--text-dim);
+}
+.topbar-logo{width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid var(--border);}
+.login-brand .logo-img{width:34px;height:34px;border-radius:8px;object-fit:cover;border:1px solid #2E4A66;}
+.content{flex:1; overflow-y:auto; padding:24px 28px 60px;}
+
+/* ---------- generic ---------- */
+.page-head{display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px; gap:16px; flex-wrap:wrap;}
+.page-head h2{margin:0 0 4px; font-size:19px; font-weight:600;}
+.page-head p{margin:0; color:var(--text-dim); font-size:13px; max-width:560px;}
+.card{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:20px;}
+.grid{display:grid; gap:16px;}
+.grid-2{grid-template-columns:1fr 1fr;}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+@media(max-width:1000px){.grid-3,.grid-4{grid-template-columns:repeat(2,1fr);}}
+.section-title{font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim); margin:0 0 12px;}
+hr.rule{border:none; border-top:1px solid var(--border-soft); margin:20px 0;}
+.badge{display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:20px; font-size:11.5px; font-weight:600;}
+.badge-ok{background:var(--ok-dim); color:var(--ok-text);}
+.badge-ng{background:var(--ng-dim); color:var(--ng-text);}
+.badge-na{background:var(--na-dim); color:var(--na-text);}
+.badge-pending{background:var(--panel-2); color:var(--text-dim); border:1px solid var(--border);}
+.badge-rework{background:#3A2A0E; color:#F6C27E;}
+.mono{font-family:var(--mono);}
+.text-dim{color:var(--text-dim);}
+.text-faint{color:var(--text-faint);}
+table{width:100%; border-collapse:collapse; font-size:12.8px;}
+th,td{text-align:left; padding:9px 10px; border-bottom:1px solid var(--border-soft);}
+th{color:var(--text-faint); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.04em;}
+tbody tr:hover{background:var(--panel-2);}
+.tabs{display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:20px; flex-wrap:wrap;}
+.tab{padding:10px 14px; cursor:pointer; font-size:13px; font-weight:500; color:var(--text-dim); border-bottom:2px solid transparent; margin-bottom:-1px;}
+.tab.active{color:var(--text); border-color:var(--accent);}
+.kpi{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px;}
+.kpi .val{font-size:24px; font-weight:700; font-family:var(--mono);}
+.kpi .lbl{color:var(--text-dim); font-size:12px; margin-top:2px;}
+.kpi .delta{font-size:11.5px; margin-top:6px; font-weight:600;}
+.empty{padding:40px 20px; text-align:center; color:var(--text-faint); border:1px dashed var(--border); border-radius:var(--radius);}
+
+/* ---------- Scan / Inspection ---------- */
+.scan-panel{display:flex; flex-direction:column; align-items:center; text-align:center; padding:50px 24px;}
+.scan-ring{
+  width:120px;height:120px;border-radius:50%; border:2px dashed #34404E; display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px; color:var(--accent);
+}
+.gate-rail{display:flex; align-items:center; margin-bottom:26px; overflow-x:auto; padding-bottom:4px;}
+.gate-dot-wrap{display:flex; flex-direction:column; align-items:center; min-width:88px; position:relative;}
+.gate-dot{
+  width:34px;height:34px;border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-family:var(--mono); font-weight:600; font-size:13px; border:2px solid var(--border); background:var(--panel-2); color:var(--text-faint); z-index:1;
+}
+.gate-dot.pass{background:var(--ok); border-color:var(--ok); color:#04170D;}
+.gate-dot.ng{background:var(--ng); border-color:var(--ng); color:#fff;}
+.gate-dot.skipped{background:var(--panel-2); border-color:var(--na); color:var(--na);}
+.gate-dot.current{border-color:var(--accent); color:var(--accent-text); background:var(--accent-dim); box-shadow:0 0 0 4px var(--accent-dim);}
+.gate-dot-label{font-size:10.5px; color:var(--text-faint); margin-top:6px; text-align:center; max-width:80px;}
+.gate-line{flex:1; height:2px; background:var(--border); margin-top:-22px;}
+.gate-line.done{background:var(--ok);}
+
+.checkpoint-row{
+  border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:10px; background:var(--panel-2);
+}
+.checkpoint-row.is-ng{border-color:#5A2226; background:var(--ng-dim);}
+.checkpoint-top{display:flex; justify-content:space-between; gap:14px; align-items:flex-start;}
+.checkpoint-text{font-size:13.5px; font-weight:500; max-width:70%;}
+.checkpoint-text .cid{display:block; color:var(--text-faint); font-family:var(--mono); font-size:10.5px; margin-bottom:3px;}
+.status-group{display:flex; gap:6px; flex-shrink:0;}
+.status-btn{
+  padding:7px 13px; border-radius:7px; border:1px solid var(--border); background:var(--panel); color:var(--text-dim);
+  font-size:12px; font-weight:600; cursor:pointer; letter-spacing:.02em;
+}
+.status-btn.ok.sel{background:var(--ok); border-color:var(--ok); color:#04170D;}
+.status-btn.ng.sel{background:var(--ng); border-color:var(--ng); color:#fff;}
+.status-btn.na.sel{background:var(--na); border-color:var(--na); color:#2B1D02;}
+.ng-detail{margin-top:12px; padding-top:12px; border-top:1px solid #5A2226; font-size:12.5px;}
+.photo-thumb{width:64px;height:64px; border-radius:8px; object-fit:cover; border:1px solid var(--border); background:#000;}
+
+.modal-overlay{
+  position:fixed; inset:0; background:#05070Acc; backdrop-filter:blur(2px); display:flex; align-items:center; justify-content:center;
+  z-index:200; padding:20px;
+}
+.modal{background:var(--panel); border:1px solid var(--border); border-radius:14px; width:100%; max-width:480px; max-height:88vh; overflow-y:auto;}
+.modal.wide{max-width:720px;}
+.modal-head{display:flex; justify-content:space-between; align-items:center; padding:18px 20px; border-bottom:1px solid var(--border-soft);}
+.modal-head h3{margin:0; font-size:15px; font-weight:600;}
+.modal-body{padding:20px;}
+.modal-foot{padding:16px 20px; border-top:1px solid var(--border-soft); display:flex; justify-content:flex-end; gap:8px;}
+.icon-btn{background:none; border:none; color:var(--text-faint); font-size:18px; cursor:pointer; line-height:1;}
+
+#qrReaderModal video, #qrReaderModal canvas{width:100%; border-radius:10px;}
+#qrReader{width:100%;}
+
+.toast-host{position:fixed; top:18px; right:18px; z-index:400; display:flex; flex-direction:column; gap:8px;}
+.toast{
+  background:var(--panel); border:1px solid var(--border); border-left:3px solid var(--accent); padding:12px 16px;
+  border-radius:8px; font-size:13px; max-width:320px; box-shadow:0 8px 24px #0006; animation:toastIn .18s ease-out;
+}
+.toast.ok{border-left-color:var(--ok);}
+.toast.ng{border-left-color:var(--ng);}
+.toast.warn{border-left-color:var(--na);}
+@keyframes toastIn{from{opacity:0; transform:translateY(-6px);} to{opacity:1; transform:translateY(0);}}
+
+.filter-bar{display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px; align-items:center;}
+.filter-bar select,.filter-bar input{width:auto; min-width:120px;}
+.chart-card{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px;}
+.chart-card h4{margin:0 0 12px; font-size:12.5px; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:.04em;}
+.chart-wrap{position:relative; height:230px;}
+
+.admin-side{display:flex; gap:22px; align-items:flex-start;}
+.checkpoint-list-item{display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; background:var(--panel-2);}
+.checkpoint-list-item input[type=text]{flex:1;}
+.cap-note{font-size:11.5px; color:var(--text-faint); margin-top:8px;}
+.divider-label{display:flex; align-items:center; gap:10px; color:var(--text-faint); font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:22px 0 14px;}
+.divider-label::before,.divider-label::after{content:""; flex:1; height:1px; background:var(--border-soft);}
+
+.file-drop{border:1px dashed var(--border); border-radius:10px; padding:20px; text-align:center; color:var(--text-dim); font-size:12.5px; cursor:pointer;}
+.file-drop:hover{border-color:var(--accent);}
+.pin-box{display:flex; gap:4px; margin-top:16px;}
+
+.progress-note{background:var(--accent-dim); border:1px solid #2E4A66; color:var(--accent-text); padding:12px 14px; border-radius:8px; font-size:12.5px; margin-bottom:16px;}
+.rework-note{background:#3A2A0E; border:1px solid #5A4419; color:#F6C27E; padding:12px 14px; border-radius:8px; font-size:12.5px; margin-bottom:16px;}
+.reject-note{background:var(--ng-dim); border:1px solid #5A2226; color:var(--ng-text); padding:12px 14px; border-radius:8px; font-size:12.5px; margin-bottom:16px;}
+.pass-note{background:var(--ok-dim); border:1px solid #1E5A3A; color:var(--ok-text); padding:12px 14px; border-radius:8px; font-size:12.5px; margin-bottom:16px;}
+
+::-webkit-scrollbar{width:9px; height:9px;}
+::-webkit-scrollbar-thumb{background:#2A3340; border-radius:6px;}
+::-webkit-scrollbar-track{background:transparent;}
+label.inline{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dim); cursor:pointer;}
+
+/* ---------- Phone layout (APK) ---------- */
+@media(max-width:760px){
+  #app{flex-direction:column;}
+  .sidebar{width:100%;flex-direction:row;align-items:center;padding:8px 10px;gap:8px;overflow-x:auto;border-right:none;border-bottom:1px solid var(--border);}
+  .brand-row{padding:0 6px 0 0;} .brand-row span{display:none;}
+  .nav-group{display:flex;margin:0;gap:4px;} .nav-label{display:none;}
+  .nav-item{margin:0;white-space:nowrap;}
+  .sidebar-foot{margin:0 0 0 auto;border:none;padding:0;white-space:nowrap;}
+  .sidebar-foot b{display:inline;margin-right:6px;}
+  .main{height:auto;flex:1;overflow:visible;}
+  .content{overflow:visible;padding:16px 14px 60px;}
+  .topbar{height:auto;min-height:52px;flex-wrap:wrap;padding:8px 12px;}
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}
+  .checkpoint-top{flex-direction:column;} .checkpoint-text{max-width:100%;}
+  table{display:block;overflow-x:auto;}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toastHost" class="toast-host"></div>
+<input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="excelInput" accept=".xlsx,.xls" style="display:none">
+
+<script>
+/* =========================================================================
+   GATELINE — Quality Gate Defect Capturing (single-file prototype)
+   ========================================================================= */
+
+/* ---------------------------- constants ---------------------------- */
+const GATE_IDS = [1,2,3,4,5,6];
+const GATE_NAMES = {
+  1:'Cell Stack & Harness Assembly', 2:'Module & Cooling Plate Build', 3:'Module Fitment & IR Test',
+  4:'Busbar, Harness & BMS Wiring', 5:'Top Tub Sealing', 6:'Final Cleaning & Stickers'
+};
+const GATE_DESCRIPTIONS = {
+  1:'Cell stack build, spot-welded harness routing and busbar assembly',
+  2:'Module build — top/bottom cooling plates, Powerpath and insulation resistance (IR) tests',
+  3:'Module fitment, orientation and insulation resistance (IR) testing',
+  4:'Busbar, harness, BMS and connector assembly with torque verification',
+  5:'Top tub sealing — desiccants and Sika application',
+  6:'Final Sika cleaning, sticker pasting and cap fitment'
+};
+// Full production checklist text, per Quality Gate (checkpoint order preserved as provided).
+const CHECKLIST_TEXT = {
+  1:[
+    'Cell visual condition — free from dent, damage and scratch',
+    'No adhesive residue on the insulation peeled area',
+    'Cell polarity and orientation maintained as per criteria',
+    'Laser welding appearance — free from blow hole, air gap, improper welding, burn mark; uniform and continuous weld',
+    'End busbar position as per criteria',
+    'End busbar and cell busbar properly seated on cell terminals',
+    'Correct harness variant used for spot welding',
+    'Harness welded at correct location with no spot weld missing',
+    'Spot welding free from weld burr',
+    'Harness wire condition — free from damage, cut and strain',
+    'Polyester tape availability and proper adherence',
+    'Harness stand / clip condition — free from cut and damage',
+    'Harness routing as per standard',
+    'Darbond applied between cells as per criteria',
+    'Darbond applied between end busbar and cells as per criteria',
+    'Darbond area cleanliness — no spillage',
+    'Busbar stud condition OK — free from dent, damage, thread cut and deformation',
+    'Brick-type sticker availability, readability and location',
+    'Serial number and QR code sticker availability, readability and location',
+    'Thermistor placement, butting and routing as per criteria',
+    'Thermistor wire condition — free from damage; routing as per standard',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+  2:[
+    'Verify Pair No. and Brick No. against the EOL pairing data sheet and physically confirm',
+    'Module visual inspection — free from dent, damage, wiring crimp-out and stain',
+    'Top cooling plate (TCP) condition — free from dent and damage',
+    'Availability of 6 spacers on TCP bottom side',
+    'TCP and Powerpath surface cleanliness — no MMA residue',
+    'Powerpath stud free from damage; PP position as per CTQ',
+    'A1: IR (TCP → PP Busbars) > 1.5 MΩ',
+    'A2: IR (TCP → PP Busbars) > 1.5 MΩ',
+    'B1: IR (TCP → PP Busbars) > 1.5 MΩ',
+    'B2: IR (TCP → PP Busbars) > 1.5 MΩ',
+    'B3: IR (TCP → PP Busbars) > 1.5 MΩ',
+    'Bottom tub condition — free from dent and damage',
+    'Availability of 4 nos. BSB connector assemblies with torque marks',
+    'Availability of 3 nos. Molex connector assemblies with torque marks',
+    'Availability of inlet and outlet hose assembly with gasket and torque marks',
+    'Bottom cooling plate (BCP) condition — free from dent and damage; 6 nos. spacers available on top and bottom',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+  3:[
+    'MMA application — free from spillage on TCP, end busbar and end busbar stud',
+    'Contactor clamp condition — free from touching the cell body',
+    'Module orientation — from the operator side, Module A on the right and Module B on the left',
+    'Module position — aligned correctly with the cold plate',
+    'IR Test — Module A: End Busbar → BCP > 1.5 MΩ',
+    'IR Test — Module A: End Busbar → TCP > 1.5 MΩ',
+    'IR Test — Module B: End Busbar → BCP > 1.5 MΩ',
+    'IR Test — Module B: End Busbar → TCP > 1.5 MΩ',
+    'IR Test — BECP → Bottom Tub > 1.5 MΩ',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+  4:[
+    'Module A and Module B connections properly completed with torque marks present',
+    'Module A & B end busbars properly connected to the Powerpath busbar with torque marks present',
+    'Receptacle and contactor connections properly completed with torque marks present',
+    'BMS and EB1 assembled in correct orientation with torque marks present',
+    'EB1 clamp properly grounded using grounding tape',
+    'All harnesses free from crimp backout, stress or damage; routed as per AICTQ',
+    'Thermistor position and assembly as per defined location, properly butted; thermal and transparent tape used as specified',
+    'All harnesses properly mated with male/female marking correctly aligned',
+    'All polyhoses connected as per AICTQ and properly click-fitted',
+    'Gap — square BB to cell body greater than 5 mm',
+    'All fuses and current shunt connections properly assembled with torque marks present',
+    'BMS IPQC',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+  5:[
+    'Top tub free from dents, scratches and coating peel-off',
+    '30 nos. of desiccants used and vent nut torque mark present',
+    'Sika application surfaces cleaned with IPA; primer properly applied and primer mark present',
+    'Sika applied at all 4 corners; sealing flange washers properly placed',
+    'M4×8 bolts used at all 4 corners with torque marks present',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+  6:[
+    'Sika cleaning — no Sika residue present on the tubs',
+    'Sticker pasting — verify sticker placement and adhesion',
+    'Molex dummy caps & dip-molded caps — verify all required caps are available and properly fitted',
+    'Completion of assembly card with operator sign and traceability details',
+  ],
+};
+const DEFECTS_BY_GATE = {
+  1:['Cell Dent/Scratch/Damage','Adhesive Residue on Insulation','Cell Polarity/Orientation Error',
+     'Laser Weld Defect (Blow Hole/Air Gap/Burn Mark/Discontinuity)','Busbar Position Deviation','Busbar Not Seated on Terminal',
+     'Wrong Harness Variant','Spot Weld Missing/Mislocated','Weld Burr Present','Harness Wire Damage/Cut/Strain',
+     'Polyester Tape Missing/Poor Adherence','Harness Stand/Clip Damage','Harness Routing Deviation',
+     'Darbond Missing/Incorrect Application','Darbond Spillage','Busbar Stud Damage/Deformation',
+     'Sticker Missing/Unreadable/Mislocated','Serial/QR Sticker Missing/Unreadable','Thermistor Placement/Routing Deviation',
+     'Thermistor Wire Damage','Assembly Card Incomplete','Other'],
+  2:['Pair/Brick No. Mismatch','Module Dent/Damage/Stain','Wiring Crimp-Out','TCP Dent/Damage','TCP Spacer Missing',
+     'MMA Residue on TCP/Powerpath','Powerpath Stud Damage','PP Position Deviation','IR Below 1.5 MΩ (A1)','IR Below 1.5 MΩ (A2)',
+     'IR Below 1.5 MΩ (B1)','IR Below 1.5 MΩ (B2)','IR Below 1.5 MΩ (B3)','Bottom Tub Dent/Damage',
+     'BSB Connector Missing/No Torque Mark','Molex Connector Missing/No Torque Mark','Hose/Gasket Missing/No Torque Mark',
+     'BCP Dent/Damage/Spacer Missing','Assembly Card Incomplete','Other'],
+  3:['MMA Spillage','Contactor Clamp Touching Cell Body','Module Orientation Incorrect','Module Position/Alignment Deviation',
+     'IR Below 1.5 MΩ (Module A–BCP)','IR Below 1.5 MΩ (Module A–TCP)','IR Below 1.5 MΩ (Module B–BCP)',
+     'IR Below 1.5 MΩ (Module B–TCP)','IR Below 1.5 MΩ (BECP–Bottom Tub)','Assembly Card Incomplete','Other'],
+  4:['Module A/B Connection Incomplete/No Torque Mark','Busbar-to-Powerpath Connection Incomplete/No Torque Mark',
+     'Receptacle/Contactor Connection Incomplete/No Torque Mark','BMS/EB1 Orientation Incorrect/No Torque Mark',
+     'EB1 Clamp Grounding Missing','Harness Crimp Backout/Stress/Damage','Harness Routing Deviation (AICTQ)',
+     'Thermistor Position/Taping Deviation','Harness Mating/Polarity Error','Polyhose Connection/Click-Fit Missing',
+     'Gap Below 5 mm (Busbar to Cell Body)','Fuse/Current Shunt Assembly Incomplete/No Torque Mark','BMS IPQC Failure',
+     'Assembly Card Incomplete','Other'],
+  5:['Top Tub Dent/Scratch/Coating Peel-Off','Desiccant Count Incorrect/Vent Nut No Torque Mark',
+     'Sika Surface Cleaning/Primer Deficiency','Sika Application Incomplete/Washer Missing','Bolt/Torque Mark Missing (M4×8)',
+     'Assembly Card Incomplete','Other'],
+  6:['Sika Residue Present','Sticker Placement/Adhesion Issue','Molex/Dip-Molded Cap Missing or Loose',
+     'Assembly Card Incomplete','Other'],
+};
+const MAX_CHECKPOINTS_PER_GATE = 30;
+const STORAGE_KEY = 'gateline-state-v1';
+const REWORK_NOTIFY_THRESHOLD = 2; // same defect, same day+shift
+const CHECKPOINTS_VERSION = 2; // bump whenever CHECKLIST_TEXT changes, to push the update to already-running instances
+const DATA_RESET_VERSION = 1;  // bump to force a one-time wipe of previously-entered inspection data
+const DEFAULT_LOGO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgFBgcGBQgHBgcJCAgJDBMMDAsLDBgREg4THBgdHRsYGxofIywlHyEqIRobJjQnKi4vMTIxHiU2OjYwOiwwMTD/2wBDAQgJCQwKDBcMDBcwIBsgMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDD/wAARCADIAMgDAREAAhEBAxEB/8QAHAABAAEFAQEAAAAAAAAAAAAAAAcBAwQFBgII/8QAQxAAAgEDAQMGCgUKBwAAAAAAAAECAwQFEQYhMQcSE0FRYRQVIjJUVXGRk9EXQoGSwRYjRVKDobHC0vAlM0NjcpTh/8QAGwEBAAIDAQEAAAAAAAAAAAAAAAEFAgQGAwf/xAAuEQEAAQMCBQIGAgIDAAAAAAAAAQIDBBESBSExQVETFAYVIjJSYRaBI3EzQpH/2gAMAwEAAhEDEQA/AO0PjTtgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAz2VeGOsA2VeDdANtXg1gMGQAAAAAAAAAAAAAAAAAAAAAAJQ0e2W0NPZ7Dzr+S7ip5FCm+uWnH2It+GYE5V6PDSyb8Waf2hOrkr6rUlOV3XcpttvpHvbfE+h04tqI00c7N2qebz4fd+lV/iMy9vZ/FjF6pctsrkLevTr0rusqlOSknz29Gnrv9xhXiWaomNGUX5o5pu2TztHaHE07yGkaq0hWpr6k0uru7D51xHDqxLs09nS412LtDcFXo2wjogCQAAAAAAAAAAAAAAAAAAWrmvRtaNS4rzVOjTi5zk+CSXE97NqbtUUU9XlXVFFOsoL2uz1baHMVLmWsaEPIoU39WCfX3vifTeH4dOLZimOrmMm9N2rWWmLGZ5atXn1dDU2PyMNl1mub5LfOdHR85UtP8x/3w3lVHFbM5Ht25OJV6fqOeLWNGnpzb3YvaCps9lo198rappCvBdcdeK71qVXEsGnKszHfs28XImzV+k40K1O4owrUJKdKpFThKPBprXVHzW9aqtV7anT01axquHlL0CAAAAAAAAAAAAAAAAACQCEX8qm03TVnhLGf5qm07lx+tJb1H7P4+w7bgWDFuPXudZ6KHPyZmfThHp1utKo0l13J1ss83e+F3kP8Ptmm0/9Wa+qu7tKDjHEoxrfp2/ulY4eLNyda+iYnGLi4c1OLWjjpua04HAb53bu7odsaaIZ5Qdl3gr/AMItovxfctuH+2+PNf4f+H0LhHEvc29lc84c7mY0255dHKl5yaGnJIvJVtN0clg76fkt620n1N73D8Uchx3h8Vf57f8Aa5wMjn6cpNOLn9LsISAAAAAAAAAAAAAAAAKNpRbk0ore2+o9KaKp6QwmqIY0slj4S0nfW0ZdadWO795sRjX+0MJu0tTLH7Jzk5So4qUm9W24NttlhGRn0xpza802OsrlHB7M191CwxtX/hGLMaszOonSZlMWrEttaW1CzoRoW1GFClDhCmkorXfu95XX7ty9VvuNiimIj6V413os3Vtb3lB0LyhTr0no3CpFSi2n2M9rV25aq3250l51URX1YX5OYT1PYf8AXh8jb+ZZev3y8vbWvCtPAYenUjOGKsoyTTUo28E00+PAVcRyao0mtMY9rtDZFc2QgAAAAAAAAAAAAAAeJzhTpynUlGCgtXKTSSS62elFE1zpS85nTnPRG+1PKTPpJ22z6iorc7qotdX2xX4v3HY8P4BTMepk/wDimv5/P/G4PIZO+yNRzvrutcS6ukm2l7F1HUW8WzZ+miFXXdqr6yxD2209NHnrPYI0jwbpVTa3711ruE0W/BEz5b3CbY5rESj0V3OvSWmtGu3OLXYuuP2FdlcLx8iOcNqzmXbU/pKuyW1NltJQfRfmbuCTqUJNapdq7UcPxHhlzDq/S+x8qm9DflP0bfcCQhIAAAAAAAAAAAAAAAAjTlZ2hmqkcJZz0jop3Lj1t71F/wAfcdrwDAiY9xc/pR5+RP8Axwjg7DTwperMxOKvcxdq3x9vOvV4vm6aRXa31GrkZVvHjfcl627FVyeTrKXJfmpxTlc2UJPe4uUnp3eaU1XxDj6t+OG1THN6+i3Lem2Xvn/SYfyHHnsTw2prsvyf5zGUJVoQpXdNLVu3k3JJdejSfuNvG4zjXZ266PK7gV0w5Yu4nX/TR1qjkysVf3OLv6N7ZzcKtGSafaux9xrZFim/TNuY1elmubU6wnvCZGll8XbX9DzK8FLT9V8Gn7Hqj5hl4/tr02pdVauRcp1ZppvYISAAAAAAAAAAAAAAIkDKmNZhjPR89Z27eQzF5dyevTVZzXcm937j6viW/SsU0UuRvVb62EbUz1l5RH1J32MwtPB4KhQhBKvUip15dcpta6P2a6HzLimZOTfnnydTi2Yt0N2VPZtdghkExOiEPcqeHp4zOQubaKhSvYubS3JTT0lp70/tPofA8uq/Z219nN59v07uvlxx0MaT0V0d0rcjl46uEu7WTb6CspLuUlw96ZwvxHZ23Ka/K/4bVrTMO8OWlbhiAAAAAAAAAAAAAACJkeZea/Zqelv7oYVdJfOB9dt8qYlxtXWZVpOMKkZSWsU02u1J8Bcp3xMQRPPVKP0p2Pq24+/E4ur4du6zO5eRxKIjTQ+lOx9W3P34kfxu7+TL5nTHY+lSx9W3P34j+OXPyR8zp8H0qWPq25+/Efxy5+R8zp8OW272rttpaVmqFrUoeDObbm09U0uHuLzhPDq8HdMzrq0MvJjI0nw5UvOc9mgknkW/S/7H+c474ljX0/7XXCutSSTi12BIAAAAAAAAAAAAAASPM/Ml7D0s/fDCrpL5wPr1H2w42rrKhkgI3R5TpIN0eTbIRup8m2QndT5Nshjvg2yDfHk2ykrkU/S37H+c5H4l6UaT5XXC4mN2qSDjOS6CEgAAAAAAAAAAAAABI8z82XsPS190MKukvnA+vUfbDjauoK/tkjrD6FhjbBxT8Btupp9FHf8AuPlVzKvbp+p1lNqjSDxXj/QLb4MfkYe6vfky9Gjwr4tsPQbb4MfkPdXfyT6NHg8W2HoNt8GPyHurv5Ho0eDxZj/QLX4MfkZRkZE9JlE26IU8WY/0G1+DH5E+tk/tHp2162tre353g1ClR149HFR107dPaeV65driPUZU00x9q9xNeOXV7BAAAAAAAAAAAAAAAADOmdKoYz0fPOcsnj8xeWklp0NWUF3pPc19h9ZxLnq2aZhyN6jZXowzZnnyeWutScNhdoKGcwtFc9eGUIKFam3v1S05y7mfNuK4VWNfnSOUulxL8XKdJdEUmjegEc0qa8ertM4pmrlEImYhD3KfnaGWzFKhZzVShZxcOfHhKbe9rtW5H0DgmFNizrVHOXO596LlelDj9e9l7tp8K+a5nolbkct5wwl5cS82tWUV3pLivecR8RVU+rFEdl9w6J2bpd4ctK2CAAAAAAAAAAAAAAAAARxyrbNTqy8d2MOdzYqNzGK3pJaKf4P7DsuA8Q0j29f9KTPxtf8AJCNDs9dVJMLtrcV7SvGvbVqlGrDep05NSXsZ53LdFcaVxqyorqon6G8p7c7SU4qMcnJ6bk5U4N/a2itng2HPOaGz729rpue/y92l9Zv4NP8ApI+TYXe2z99f8sHJbT5vJ03SvMjWnTe5wi1GLXY0tNT3s8OxrH1UUvKvJrr6y1JYdI0azKxWPucpf0rKzg6lWo9EupLtfceGRkU49ua6nrbtzcqiITzgsZRw2ItrChvjRjo3+s29W/ez5fmZM5N6a3VWbfp0RQzzSewQkAAAAAAAAAAAAAAAAU0U4taaxe5p79V2MziqaJ1hhMdpcHtNyb295Unc4apG1qvVuhPXo2+79X++B1ODx6bcbL/P9qu/gRPO24W+2Rz1hJqrjK84r61KPSLTt3anT2eKY1/pUq6sS7R1hrnjb5bpWdwu3WlI2vc2fLxm1V4U8AvfRLj4cifc2PyPRuLtvhctcS0oY66qdXk0pP37jCcuxR/2IsVuhw/J1mr2Sd5GFhS3NyqNObXdFfjoVOTx3Htx9HOW5bwK6p5pL2b2bsNnrZ07OHOqzSVSvPRzn8l3HHZnEbuVP19PC6sY9FqOTcFW2wAAAAAAAAAAAAAAAAAACeUAP9AZa1MdNQndVHc0gI3THc2wE76p7mkBh1ZA5AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==';
+
+/* ---------------------------- state ---------------------------- */
+let state = null;          // persisted app data (checkpoints, records, settings...)
+let session = {            // ephemeral, not persisted
+  role:null, operatorId:null, shiftAtLogin:null,
+  route:'inspection', adminTab:'checkpoints',
+  activeSerial:null,       // serial currently being inspected
+  pendingNG:null,          // {gate, checkpointId} while NG modal open
+  pendingReworkPhoto:null,
+  capturedPhotoTarget:null,
+  qrInstance:null,
+  historyImportStage:null,
+  dashFilters:{year:'', month:'', gate:'', shift:'', defect:'', pack:''},
+};
+let saveTimer = null;
+
+function buildDefaultCheckpoints(){
+  const checkpoints = {};
+  GATE_IDS.forEach(g=>{
+    checkpoints[g] = CHECKLIST_TEXT[g].map((text,i)=>({id:'g'+g+'-'+String(i+1).padStart(2,'0'), text, active:true}));
+  });
+  return checkpoints;
+}
+function defaultState(){
+  return {
+    settings:{
+      companyName:'Qualicatch Assembly', logo:DEFAULT_LOGO, adminId:'Manikandan.G', adminPassword:'Smitha@2021',
+      models:['48V-100Ah-A1','72V-150Ah-B2'], shifts:['Shift A','Shift B','Shift C'],
+    },
+    checkpoints: buildDefaultCheckpoints(),
+    checkpointsVersion: CHECKPOINTS_VERSION,
+    dataResetVersion: DATA_RESET_VERSION,
+    recipients:['quality.head@example.com'],
+    records:{},           // serial -> record
+    revisions:[],
+    notifications:[],
+    topDefects:[],        // {defect, observation, rootCause, correction, correctiveAction, targetDate, responsibility}
+    nextRevisionId:1,
+    oldReportsMeta:[],    // {serial, packNumber, date, status} for admin "old check sheets" browsing
+  };
+}
+
+/* ---------------------------- storage adapter ---------------------------- */
+async function loadState(){
+  try{
+    if(window.storage){
+      const r = await window.storage.get(STORAGE_KEY, true);
+      if(r && r.value) return JSON.parse(r.value);
+      return null;
+    }else{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }
+  }catch(e){ return null; }
+}
+function persist(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async ()=>{
+    try{
+      const json = JSON.stringify(state);
+      if(window.storage){ await window.storage.set(STORAGE_KEY, json, true); }
+      else{ localStorage.setItem(STORAGE_KEY, json); }
+    }catch(e){ console.error('Persist failed', e); toast('Could not save data locally — storage may be full.', 'ng'); }
+  }, 250);
+}
+
+/* ---------------------------- utils ---------------------------- */
+function uid(prefix){ return prefix+'_'+Math.random().toString(36).slice(2,9); }
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function nowStamp(){ return new Date().toLocaleString(); }
+function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg, kind){
+  const host = document.getElementById('toastHost');
+  const div = document.createElement('div');
+  div.className = 'toast'+(kind?' '+kind:'');
+  div.textContent = msg;
+  host.appendChild(div);
+  setTimeout(()=>{ div.style.opacity='0'; div.style.transition='opacity .3s'; setTimeout(()=>div.remove(),320); }, 3800);
+}
+function monthLabel(dateISO){
+  const d = new Date(dateISO+'T00:00:00');
+  return d.toLocaleString('en-US',{month:'long'})+"'"+d.getFullYear();
+}
+function compressImage(file, maxW, cb){
+  const img = new Image();
+  const reader = new FileReader();
+  reader.onload = e=>{
+    img.onload = ()=>{
+      const scale = Math.min(1, maxW/img.width);
+      const w = Math.round(img.width*scale), h = Math.round(img.height*scale);
+      const canvas = document.createElement('canvas');
+      canvas.width=w; canvas.height=h;
+      canvas.getContext('2d').drawImage(img,0,0,w,h);
+      cb(canvas.toDataURL('image/jpeg', 0.72));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function activeCheckpoints(gate){ return (state.checkpoints[gate]||[]).filter(c=>c.active!==false); }
+function allRecords(){ return Object.values(state.records); }
+function gateRecordsFlat(){
+  // flatten record->gate->checkpoint rows for reporting/export
+  const rows = [];
+  allRecords().forEach(rec=>{
+    GATE_IDS.forEach(g=>{
+      const gr = rec.gates[g];
+      if(!gr || gr.status==='pending') return;
+      (gr.checkpoints||[]).forEach(cp=>{
+        rows.push({
+          serial:rec.serial, packNumber:rec.packNumber, model:rec.model, shift:rec.shift,
+          date:rec.date, gate:g, gateName:GATE_NAMES[g], checkpointId:cp.id, checkpointText:cp.text,
+          status:cp.status, defect:cp.defect||'', operatorId:rec.operatorId, modifierId:rec.modifierId||'',
+          overallStatus:rec.overallStatus
+        });
+      });
+    });
+  });
+  return rows;
+}
+
+/* ---------------------------- boot ---------------------------- */
+async function boot(){
+  const loaded = await loadState();
+  state = loaded || defaultState();
+  // backfill any missing settings keys for forward-compat
+  const d = defaultState();
+  state.settings = Object.assign({}, d.settings, state.settings);
+  if(!state.oldReportsMeta) state.oldReportsMeta = [];
+  if(!state.topDefects) state.topDefects = [];
+  // one-time migration: push the latest master checklist to instances that started
+  // on an older/default checklist. Once an admin has bumped past this version by
+  // editing checkpoints themselves, this no longer overwrites their changes.
+  if(!state.checkpointsVersion || state.checkpointsVersion < CHECKPOINTS_VERSION){
+    state.checkpoints = d.checkpoints;
+    state.checkpointsVersion = CHECKPOINTS_VERSION;
+    state.revisions.push({
+      id: state.nextRevisionId++, summary:'Master checklist updated to v'+CHECKPOINTS_VERSION,
+      details:'Full production checklist loaded for Gates 1–6 (cell/harness, module & cooling plates, IR test, busbar/BMS wiring, top tub sealing, final stickers).',
+      by:'System', approver:'—', date:todayISO(), status:'approved'
+    });
+    persist();
+  }
+  if(!state.dataResetVersion || state.dataResetVersion < DATA_RESET_VERSION){
+    const n = allRecords().length;
+    state.records = {};
+    state.oldReportsMeta = [];
+    state.notifications = [];
+    state.topDefects = [];
+    state.dataResetVersion = DATA_RESET_VERSION;
+    if(n>0){
+      state.revisions.push({
+        id: state.nextRevisionId++, summary:'Previously entered inspection data cleared',
+        details:n+' pack record(s) removed as part of an application update.',
+        by:'System', approver:'—', date:todayISO(), status:'approved'
+      });
+    }
+    persist();
+  }
+  render();
+}
+
+/* ============================================================
+   RENDER — top level router
+   ============================================================ */
+function render(){
+  const app = document.getElementById('app');
+  if(!session.role){ app.innerHTML = renderLogin(); return; }
+  app.innerHTML = renderShell();
+}
+
+/* ---------------------------- LOGIN ---------------------------- */
+function renderLogin(){
+  const role = session._pickedRole || 'user';
+  return `
+  <div class="login-screen">
+    <div class="login-card">
+      <div class="login-brand"><img class="logo-img" src="${state.settings.logo || DEFAULT_LOGO}" alt="Qualicatch logo"><h1>Qualicatch</h1></div>
+      <p class="login-sub">Battery pack quality-gate inspection &amp; defect capture</p>
+
+      <div class="role-toggle">
+        <div class="role-btn ${role==='user'?'active':''}" data-action="pickRole" data-role="user">
+          Line User<small>Scan, inspect, capture defects</small>
+        </div>
+        <div class="role-btn ${role==='admin'?'active':''}" data-action="pickRole" data-role="admin">
+          Admin<small>Checkpoints, recipients, master data</small>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>${role==='admin' ? 'Admin ID' : 'Operator ID'}</label>
+        <input type="text" id="loginId" placeholder="e.g. ${role==='admin'?'ADM-01':'OP-014'}" value="${esc(session._loginId||'')}">
+      </div>
+      ${role==='admin' ? `
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="loginPin" placeholder="Enter password">
+      </div>` : `
+      <div class="field">
+        <label>Shift</label>
+        <select id="loginShift">${state.settings.shifts.map(s=>`<option>${esc(s)}</option>`).join('')}</select>
+      </div>`}
+
+      ${session._loginError ? `<div class="login-error">${esc(session._loginError)}</div>` : ''}
+
+      <button class="btn btn-primary btn-block" data-action="doLogin">Sign in</button>
+      <div class="login-footnote">
+        Manual serial entry is also available if a scanner isn't on hand. Admin credentials
+        can be changed under Admin → Settings.
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------------------------- SHELL ---------------------------- */
+function renderShell(){
+  const isAdmin = session.role==='admin';
+  const navItems = [
+    {id:'inspection', label:'Inspection', icon:'▣'},
+    {id:'dashboard', label:'Dashboard', icon:'▤'},
+  ];
+  if(isAdmin) navItems.push({id:'admin', label:'Admin', icon:'⚙'});
+
+  const todayCount = allRecords().filter(r=>r.date===todayISO()).length;
+
+  return `
+  <div class="sidebar">
+    <div class="brand-row">
+      ${state.settings.logo ? `<img class="company-logo" src="${state.settings.logo}">` : `<div class="mark">QG</div>`}
+      <span>Qualicatch</span>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">Workspace</div>
+      ${navItems.map(n=>`
+        <div class="nav-item ${session.route===n.id?'active':''}" data-action="nav" data-route="${n.id}">
+          <span>${n.icon}</span><span>${n.label}</span>
+        </div>`).join('')}
+    </div>
+    <div class="sidebar-foot">
+      <b>${esc(session.operatorId)}</b>
+      ${isAdmin?'Admin':'Line User · '+esc(session.shiftAtLogin||'')}
+      <div style="margin-top:10px;"><span class="nav-item" style="padding:6px 0;" data-action="logout">↩ Sign out</span></div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">
+        ${routeTitle()}
+        <span>${routeSub()}</span>
+      </div>
+      <div class="topbar-right">
+        <div class="chip">Today <b>${todayCount}</b> units</div>
+        <div class="chip">${esc(session.shiftAtLogin||'—')}</div>
+        <div class="avatar">${esc((session.operatorId||'?').slice(0,2).toUpperCase())}</div>
+        ${state.settings.logo ? `<img class="topbar-logo" src="${state.settings.logo}" alt="Qualicatch logo">` : ''}
+      </div>
+    </div>
+    <div class="content" id="content">${renderRoute()}</div>
+  </div>
+  ${renderModals()}
+  `;
+}
+function routeTitle(){
+  if(session.route==='inspection') return 'Inspection';
+  if(session.route==='dashboard') return 'Quality Dashboard';
+  if(session.route==='admin') return 'Administration';
+  return '';
+}
+function routeSub(){
+  if(session.route==='inspection') return 'Scan a serial to begin or resume a pack';
+  if(session.route==='dashboard') return 'DPU, pass rate, defect trends & exports';
+  if(session.route==='admin') return 'Checkpoints, recipients, master data & revisions';
+  return '';
+}
+function renderRoute(){
+  if(session.route==='inspection') return renderInspection();
+  if(session.route==='dashboard') return renderDashboard();
+  if(session.route==='admin') return renderAdmin();
+  return '';
+}
+
+/* ============================================================
+   INSPECTION
+   ============================================================ */
+function renderInspection(){
+  if(!session.activeSerial){
+    return `
+    <div class="card scan-panel">
+      <div class="scan-ring">📷</div>
+      <h2 style="margin:0 0 8px;font-size:17px;">Scan pack serial number</h2>
+      <p class="text-dim" style="max-width:440px;margin:0 0 22px;">
+        Use the device camera to scan the barcode / QR code on the pack, or enter the serial
+        number manually if a scanner isn't available. A previously <b>passed</b> serial cannot
+        be re-inspected; a serial pending <b>rework</b> will reopen its inspection report automatically.
+      </p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-primary" data-action="openScanner">📷 Scan barcode / QR</button>
+        <button class="btn" data-action="openManualScan">⌨ Enter serial manually</button>
+      </div>
+      ${renderRecentScans()}
+    </div>`;
+  }
+  const rec = state.records[session.activeSerial];
+  if(!rec) { session.activeSerial=null; return renderInspection(); }
+
+  if(rec.overallStatus==='Rejected'){
+    return renderTerminalState(rec, 'reject');
+  }
+  if(rec.overallStatus==='Pending Rework'){
+    return renderReworkScreen(rec);
+  }
+  if(rec.overallStatus==='Pass'){
+    return renderTerminalState(rec, 'pass');
+  }
+  return renderGateStep(rec);
+}
+
+function renderRecentScans(){
+  const recs = allRecords().sort((a,b)=> (b.updatedAt||0)-(a.updatedAt||0)).slice(0,6);
+  if(!recs.length) return '';
+  return `
+  <div style="width:100%;max-width:640px;text-align:left;margin-top:32px;">
+    <div class="section-title">Recent units</div>
+    <table>
+      <thead><tr><th>Serial</th><th>Model</th><th>Status</th><th>Gate</th><th></th></tr></thead>
+      <tbody>
+        ${recs.map(r=>`
+          <tr>
+            <td class="mono">${esc(r.serial)}</td>
+            <td>${esc(r.model)}</td>
+            <td>${statusBadge(r.overallStatus)}</td>
+            <td>${r.overallStatus==='Pass'?'6/6':(r.currentGate||1)+'/6'}</td>
+            <td><button class="btn btn-sm" data-action="resumeSerial" data-serial="${esc(r.serial)}">Open</button></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+function statusBadge(s){
+  if(s==='Pass') return `<span class="badge badge-ok">PASS</span>`;
+  if(s==='Rejected') return `<span class="badge badge-ng">REJECTED</span>`;
+  if(s==='Pending Rework') return `<span class="badge badge-rework">REWORK</span>`;
+  return `<span class="badge badge-pending">IN PROGRESS</span>`;
+}
+
+function renderTerminalState(rec, kind){
+  const isPass = kind==='pass';
+  return `
+  <div class="card" style="max-width:640px;">
+    <div class="${isPass?'pass-note':'reject-note'}">
+      ${isPass ? '✓ This serial has already <b>passed</b> all quality gates.' : '✕ This serial was <b>rejected</b> and cannot be re-inspected.'}
+      Duplicate re-inspection is blocked.
+    </div>
+    <div class="section-title">Pack summary</div>
+    <table>
+      <tr><td class="text-dim">Serial / Pack No.</td><td class="mono">${esc(rec.serial)}</td></tr>
+      <tr><td class="text-dim">Model</td><td>${esc(rec.model)}</td></tr>
+      <tr><td class="text-dim">Shift</td><td>${esc(rec.shift)}</td></tr>
+      <tr><td class="text-dim">Operator</td><td>${esc(rec.operatorId)}</td></tr>
+      <tr><td class="text-dim">Completed</td><td>${esc(rec.completedDate||rec.date)}</td></tr>
+      <tr><td class="text-dim">Result</td><td>${statusBadge(rec.overallStatus)}</td></tr>
+    </table>
+    <div style="margin-top:16px; display:flex; gap:10px;">
+      <button class="btn" data-action="downloadPdf" data-serial="${esc(rec.serial)}">Download PDF report</button>
+      <button class="btn btn-primary" data-action="newScan">Scan next unit</button>
+    </div>
+  </div>`;
+}
+
+function renderGateRail(rec){
+  return `<div class="gate-rail">
+    ${GATE_IDS.map((g,i)=>{
+      const gr = rec.gates[g];
+      let cls = 'pending';
+      if(gr){
+        if(gr.status==='pass') cls='pass';
+        else if(gr.status==='skipped') cls='skipped';
+        else if(gr.status==='ng') cls='ng';
+      }
+      if(g===rec.currentGate && cls==='pending') cls+=' current';
+      const line = i<GATE_IDS.length-1 ? `<div class="gate-line ${gr && (gr.status==='pass'||gr.status==='skipped') ? 'done':''}"></div>` : '';
+      return `<div class="gate-dot-wrap">
+        <div class="gate-dot ${cls}">${gr && gr.status==='pass' ? '✓' : (gr && gr.status==='ng' ? '!' : g)}</div>
+        <div class="gate-dot-label">${GATE_NAMES[g]}</div>
+      </div>${line}`;
+    }).join('')}
+  </div>`;
+}
+
+function renderGateStep(rec){
+  const g = rec.currentGate;
+  const gr = rec.gates[g] || (rec.gates[g] = {status:'pending', checkpoints: activeCheckpoints(g).map(c=>({id:c.id, text:c.text, status:null, defect:null, photo:null}))});
+  const cps = gr.checkpoints;
+  const allAnswered = cps.every(c=>c.status);
+  const anyNG = cps.some(c=>c.status==='ng');
+
+  return `
+  <div class="card" style="max-width:760px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div>
+        <div class="text-faint mono" style="font-size:11.5px;">SERIAL / PACK NO.</div>
+        <div style="font-size:16px; font-weight:600; font-family:var(--mono);">${esc(rec.serial)}</div>
+      </div>
+      <button class="icon-btn" title="Cancel this scan session" data-action="newScan">✕</button>
+    </div>
+    <div class="text-dim" style="font-size:12.5px; margin-bottom:20px;">${esc(rec.model)} · ${esc(rec.shift)} · Operator ${esc(rec.operatorId)}</div>
+
+    ${renderGateRail(rec)}
+
+    <hr class="rule">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <div>
+        <div style="font-weight:600; font-size:14.5px;">Gate ${g} · ${GATE_NAMES[g]}</div>
+        <div class="text-dim" style="font-size:12.5px;">${esc(GATE_DESCRIPTIONS[g])}</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" data-action="skipGate" data-gate="${g}">Skip gate →</button>
+    </div>
+
+    ${cps.map(c=>renderCheckpointRow(g,c)).join('')}
+
+    ${anyNG && allAnswered ? renderGateDecisionBlock(rec, g) : `
+    <button class="btn btn-primary btn-block" ${allAnswered?'':'disabled'} data-action="submitGate" data-gate="${g}">
+      ${allAnswered ? (g<6 ? 'Submit gate & unlock Gate '+(g+1) : 'Submit gate & complete pack') : 'Answer all checkpoints to continue'}
+    </button>`}
+  </div>`;
+}
+
+function renderCheckpointRow(gate, c){
+  const isNG = c.status==='ng';
+  return `
+  <div class="checkpoint-row ${isNG?'is-ng':''}">
+    <div class="checkpoint-top">
+      <div class="checkpoint-text"><span class="cid">${esc(c.id)}</span>${esc(c.text)}</div>
+      <div class="status-group">
+        <button class="status-btn ok ${c.status==='ok'?'sel':''}" data-action="setCpStatus" data-gate="${gate}" data-cp="${c.id}" data-val="ok">OK</button>
+        <button class="status-btn na ${c.status==='na'?'sel':''}" data-action="setCpStatus" data-gate="${gate}" data-cp="${c.id}" data-val="na">NA</button>
+        <button class="status-btn ng ${c.status==='ng'?'sel':''}" data-action="setCpStatus" data-gate="${gate}" data-cp="${c.id}" data-val="ng">NG</button>
+      </div>
+    </div>
+    ${isNG ? `
+    <div class="ng-detail">
+      <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+        <div><span class="text-dim">Defect:</span> <b>${esc(c.defect||'—')}</b></div>
+        ${c.photo ? `<img class="photo-thumb" src="${c.photo}">` : `<span class="text-faint">No photo attached</span>`}
+        <button class="btn btn-sm" data-action="editNG" data-gate="${gate}" data-cp="${c.id}">Edit</button>
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderGateDecisionBlock(rec, g){
+  return `
+  <div class="reject-note" style="margin-top:4px;">
+    One or more checkpoints in this gate are <b>NG</b>. Choose how to route this pack before continuing.
+  </div>
+  <div style="display:flex; gap:10px;">
+    <button class="btn btn-ng" style="flex:1;" data-action="decideGate" data-gate="${g}" data-decision="reject">Reject pack</button>
+    <button class="btn" style="flex:1; border-color:var(--amber-rework); color:#F6C27E;" data-action="decideGate" data-gate="${g}" data-decision="rework">Route for rework</button>
+  </div>`;
+}
+
+function renderReworkScreen(rec){
+  const failGate = rec.reworkGate;
+  const gr = rec.gates[failGate];
+  return `
+  <div class="card" style="max-width:720px;">
+    <div class="rework-note">
+      This serial has an open <b>rework</b> from Gate ${failGate} · ${GATE_NAMES[failGate]}.
+      Re-evaluate the failed checkpoint(s) to OK and attach a photo of the completed rework to resume the flow.
+    </div>
+    <div class="text-faint mono" style="font-size:11.5px;">SERIAL / PACK NO.</div>
+    <div style="font-size:16px; font-weight:600; font-family:var(--mono); margin-bottom:16px;">${esc(rec.serial)}</div>
+
+    ${gr.checkpoints.map(c=>`
+      <div class="checkpoint-row ${c.status==='ng'?'is-ng':''}">
+        <div class="checkpoint-top">
+          <div class="checkpoint-text"><span class="cid">${esc(c.id)}</span>${esc(c.text)}</div>
+          <div class="status-group">
+            <button class="status-btn ok ${c.status==='ok'?'sel':''}" data-action="reworkSetOk" data-cp="${c.id}">Mark OK</button>
+          </div>
+        </div>
+        ${c.status==='ng' ? `<div class="ng-detail"><span class="text-dim">Original defect:</span> <b>${esc(c.defect)}</b> ${c.photo?`<img class="photo-thumb" style="margin-left:10px;" src="${c.photo}">`:''}</div>`:''}
+      </div>`).join('')}
+
+    <div class="field" style="margin-top:16px;">
+      <label>Modifier ID (person performing / verifying rework)</label>
+      <input type="text" id="reworkModifierId" placeholder="e.g. OP-021" value="${esc(rec.modifierId||'')}">
+    </div>
+    <div class="field">
+      <label>Rework completion photo (mandatory)</label>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button class="btn btn-sm" data-action="captureReworkPhoto">📷 Capture photo</button>
+        ${session.pendingReworkPhoto || rec.reworkPhoto ? `<img class="photo-thumb" src="${session.pendingReworkPhoto||rec.reworkPhoto}">` : `<span class="text-faint" style="font-size:12px;">No photo yet</span>`}
+      </div>
+    </div>
+    <button class="btn btn-primary btn-block" data-action="submitRework" ${allCheckpointsOk(gr) && (session.pendingReworkPhoto||rec.reworkPhoto) ? '' : 'disabled'}>
+      Confirm rework complete &amp; resume inspection
+    </button>
+  </div>`;
+}
+function allCheckpointsOk(gr){ return gr.checkpoints.every(c=>c.status && c.status!=='ng'); }
+
+/* ---------------------------- Modals ---------------------------- */
+function renderModals(){
+  let html = '';
+  if(session.pendingNG){
+    const {gate, cp} = session.pendingNG;
+    const options = DEFECTS_BY_GATE[gate] || ['Other'];
+    html += `
+    <div class="modal-overlay" data-action="closeNGBackdrop">
+      <div class="modal" data-action="noopModal">
+        <div class="modal-head"><h3>Log NG defect</h3><button class="icon-btn" data-action="cancelNG">✕</button></div>
+        <div class="modal-body">
+          <div class="field">
+            <label>Defect type</label>
+            <select id="ngDefectSelect">${options.map(o=>`<option ${session._ngDefect===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
+          </div>
+          ${(session._ngDefect==='Other') ? `
+          <div class="field"><label>Describe defect</label><input type="text" id="ngDefectOther" value="${esc(session._ngDefectOther||'')}"></div>` : ''}
+          <div class="field">
+            <label>Defect photo (mandatory)</label>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <button class="btn btn-sm" data-action="captureNGPhoto">📷 Capture photo</button>
+              ${session._ngPhoto ? `<img class="photo-thumb" src="${session._ngPhoto}">` : `<span class="text-faint" style="font-size:12px;">No photo yet</span>`}
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-action="cancelNG">Cancel</button>
+          <button class="btn btn-ng" data-action="saveNG" ${session._ngPhoto?'':'disabled'}>Save NG</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if(session.pendingDeletePack){
+    const serial = session.pendingDeletePack;
+    const rec = state.records[serial];
+    html += `
+    <div class="modal-overlay" data-action="closeDeletePackBackdrop">
+      <div class="modal" data-action="noopModal">
+        <div class="modal-head"><h3>Delete this pack record?</h3><button class="icon-btn" data-action="cancelDeletePack">✕</button></div>
+        <div class="modal-body">
+          <div class="reject-note">This permanently deletes the inspection record, checkpoint answers and defect photos for <b>${esc(serial)}</b> (${rec ? esc(rec.overallStatus) : 'unknown status'}). This cannot be undone.</div>
+          <p style="margin:0; font-size:13px;">The PDF report already downloaded to your device, if any, is not affected.</p>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-action="cancelDeletePack">Cancel</button>
+          <button class="btn btn-ng" data-action="confirmDeletePack">Yes, delete this pack</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if(session.pendingClearData){
+    const n = allRecords().length;
+    html += `
+    <div class="modal-overlay" data-action="closeClearDataBackdrop">
+      <div class="modal" data-action="noopModal">
+        <div class="modal-head"><h3>Clear all inspection data?</h3><button class="icon-btn" data-action="cancelClearData">✕</button></div>
+        <div class="modal-body">
+          <div class="reject-note">This will permanently delete ${n} pack record(s), all generated report references, the notification log and the Top-5 defect table. This cannot be undone.</div>
+          <p style="margin:0; font-size:13px;">Checkpoints, recipients, admin login and other settings will not be affected.</p>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-action="cancelClearData">Cancel</button>
+          <button class="btn btn-ng" data-action="confirmClearData">Yes, delete all inspection data</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if(session.pendingSkipGate){
+    const gate = session.pendingSkipGate;
+    const rec = state.records[session.activeSerial];
+    const gr = rec && rec.gates[gate];
+    const answered = gr ? gr.checkpoints.filter(c=>c.status).length : 0;
+    const totalCp = gr ? gr.checkpoints.length : activeCheckpoints(gate).length;
+    html += `
+    <div class="modal-overlay" data-action="closeSkipBackdrop">
+      <div class="modal" data-action="noopModal">
+        <div class="modal-head"><h3>Skip Gate ${gate}?</h3><button class="icon-btn" data-action="cancelSkipGate">✕</button></div>
+        <div class="modal-body">
+          <p style="margin:0 0 12px; font-size:13px;">This will be recorded in the pack report as a skipped gate and cannot be undone from this screen.</p>
+          ${answered>0 ? `<div class="progress-note">${answered} of ${totalCp} checkpoint(s) already answered in this gate will still be saved and included in the report.</div>` : ''}
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-action="cancelSkipGate">Cancel</button>
+          <button class="btn" style="border-color:var(--amber-rework); color:#F6C27E;" data-action="confirmSkipGate">Skip gate</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if(session.showScanner){
+    html += `
+    <div class="modal-overlay" data-action="closeScannerBackdrop">
+      <div class="modal wide" data-action="noopModal">
+        <div class="modal-head"><h3>Scan serial barcode / QR</h3><button class="icon-btn" data-action="closeScanner">✕</button></div>
+        <div class="modal-body">
+          <div id="qrReader"></div>
+          <p class="text-faint" style="font-size:11.5px;margin-top:10px;">
+            If the camera does not start (common inside a sandboxed preview), close this and use
+            "Enter serial manually" on the inspection screen instead.
+          </p>
+        </div>
+      </div>
+    </div>`;
+  }
+  if(session.showManualScan){
+    html += `
+    <div class="modal-overlay" data-action="closeManualBackdrop">
+      <div class="modal" data-action="noopModal">
+        <div class="modal-head"><h3>Enter serial manually</h3><button class="icon-btn" data-action="closeManualScan">✕</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Serial number</label><input type="text" id="manualSerial" placeholder="e.g. PK-24091501" autofocus value="${esc(session._manualSerial||'')}"></div>
+          <div class="field"><label>Model / Variant</label><select id="manualModel">${state.settings.models.map(m=>`<option>${esc(m)}</option>`).join('')}</select></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-action="closeManualScan">Cancel</button>
+          <button class="btn btn-primary" data-action="submitManualScan">Start inspection</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  return html;
+}
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+let chartRefs = {};
+function getFilteredDashboardData(){
+  const f = session.dashFilters;
+  const recs = allRecords().filter(r=>{
+    if(f.year && r.date.slice(0,4)!==f.year) return false;
+    if(f.month && r.date.slice(5,7)!==f.month) return false;
+    if(f.shift && r.shift!==f.shift) return false;
+    if(f.pack && !r.serial.toLowerCase().includes(f.pack.toLowerCase())) return false;
+    return true;
+  });
+  const rows = gateRecordsFlat().filter(row=>{
+    if(f.year && row.date.slice(0,4)!==f.year) return false;
+    if(f.month && row.date.slice(5,7)!==f.month) return false;
+    if(f.gate && String(row.gate)!==f.gate) return false;
+    if(f.shift && row.shift!==f.shift) return false;
+    if(f.defect && row.defect!==f.defect) return false;
+    if(f.pack && !row.serial.toLowerCase().includes(f.pack.toLowerCase())) return false;
+    return true;
+  });
+  return {recs, rows};
+}
+function renderDashboard(){
+  const recs = allRecords();
+  const years = [...new Set(recs.map(r=>r.date.slice(0,4)))].sort().reverse();
+  const f = session.dashFilters;
+
+  const {recs: filteredRecs, rows: filteredRows} = getFilteredDashboardData();
+
+  const total = filteredRecs.length;
+  const passed = filteredRecs.filter(r=>r.overallStatus==='Pass').length;
+  const rejected = filteredRecs.filter(r=>r.overallStatus==='Rejected').length;
+  const ngCheckpoints = filteredRows.filter(r=>r.status==='ng').length;
+  const dpu = total ? (ngCheckpoints/total).toFixed(2) : '0.00';
+  const passRate = total ? Math.round(passed/total*100) : 0;
+  const straightPass = total ? Math.round(filteredRecs.filter(r=>r.overallStatus==='Pass' && !allRecords().find(x=>x.serial===r.serial)?.wasReworked).length/total*100) : 0;
+
+  const allDefects = [...new Set(gateRecordsFlat().filter(r=>r.defect).map(r=>r.defect))];
+
+  return `
+  <div class="page-head">
+    <div><h2>Quality Dashboard</h2><p>DPU, pass-rate, defect Pareto and gate-wise trends across all inspected packs.</p></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn" data-action="exportMonthlyMaster">⬇ Monthly master (.xlsx)</button>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <select data-filter="year"><option value="">All years</option>${years.map(y=>`<option ${f.year===y?'selected':''}>${y}</option>`).join('')}</select>
+    <select data-filter="month"><option value="">All months</option>${['01','02','03','04','05','06','07','08','09','10','11','12'].map((m,i)=>`<option value="${m}" ${f.month===m?'selected':''}>${new Date(2000,i,1).toLocaleString('en-US',{month:'long'})}</option>`).join('')}</select>
+    <select data-filter="gate"><option value="">All gates</option>${GATE_IDS.map(g=>`<option value="${g}" ${f.gate==String(g)?'selected':''}>Gate ${g} · ${GATE_NAMES[g]}</option>`).join('')}</select>
+    <select data-filter="shift"><option value="">All shifts</option>${state.settings.shifts.map(s=>`<option ${f.shift===s?'selected':''}>${esc(s)}</option>`).join('')}</select>
+    <select data-filter="defect"><option value="">All defect types</option>${allDefects.map(d=>`<option ${f.defect===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
+    <input type="text" data-filter="pack" placeholder="Search pack / serial…" value="${esc(f.pack)}">
+    <button class="btn btn-sm btn-ghost" data-action="resetFilters">Reset</button>
+  </div>
+
+  <div class="grid grid-4" style="margin-bottom:18px;">
+    <div class="kpi"><div class="val">${total}</div><div class="lbl">Units inspected</div></div>
+    <div class="kpi"><div class="val" style="color:var(--ok-text)">${passRate}%</div><div class="lbl">Pass rate</div></div>
+    <div class="kpi"><div class="val">${dpu}</div><div class="lbl">Defects per unit (DPU)</div></div>
+    <div class="kpi"><div class="val" style="color:var(--ng-text)">${rejected}</div><div class="lbl">Rejected packs</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:16px;">
+    <div class="chart-card"><h4>Month-over-month DPU</h4><div class="chart-wrap"><canvas id="chDpu"></canvas></div></div>
+    <div class="chart-card"><h4>Straight pass rate trend</h4><div class="chart-wrap"><canvas id="chPassTrend"></canvas></div></div>
+  </div>
+  <div class="grid grid-2" style="margin-bottom:16px;">
+    <div class="chart-card"><h4>Daily DPU / pass count</h4><div class="chart-wrap"><canvas id="chDaily"></canvas></div></div>
+    <div class="chart-card"><h4>NG count by quality gate</h4><div class="chart-wrap"><canvas id="chGate"></canvas></div></div>
+  </div>
+  <div class="grid grid-2" style="margin-bottom:16px;">
+    <div class="chart-card"><h4>Top 10 defect Pareto</h4><div class="chart-wrap"><canvas id="chPareto"></canvas></div></div>
+    <div class="chart-card"><h4>OK / NG / NA by gate</h4><div class="chart-wrap"><canvas id="chStatus"></canvas></div></div>
+  </div>
+  <div class="grid grid-3" style="margin-bottom:22px;">
+    <div class="chart-card"><h4>Model-wise distribution</h4><div class="chart-wrap"><canvas id="chModel"></canvas></div></div>
+    <div class="chart-card"><h4>Shift-wise distribution</h4><div class="chart-wrap"><canvas id="chShift"></canvas></div></div>
+    <div class="chart-card"><h4>Total / pass / fail / rework</h4><div class="chart-wrap"><canvas id="chWaterfall"></canvas></div></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div class="section-title" style="margin:0;">Top 5 defect analysis</div>
+      ${session.role==='admin' ? '<span class="text-faint" style="font-size:11.5px;">Editable by Admin</span>' : ''}
+    </div>
+    ${renderTopDefectTable(filteredRows)}
+  </div>
+  `;
+}
+
+function renderTopDefectTable(rows){
+  const counts = {};
+  rows.filter(r=>r.status==='ng' && r.defect).forEach(r=>{ counts[r.defect]=(counts[r.defect]||0)+1; });
+  const top5 = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  if(!top5.length) return `<div class="empty">No NG defects recorded yet for this filter.</div>`;
+  top5.forEach(([defect])=>{
+    if(!state.topDefects.find(t=>t.defect===defect)){
+      state.topDefects.push({defect, observation:'', rootCause:'', correction:'', correctiveAction:'', targetDate:'', responsibility:''});
+    }
+  });
+  const isAdmin = session.role==='admin';
+  return `
+  <table>
+    <thead><tr><th>Defect type</th><th>Occurrences</th><th>Observation</th><th>Root cause</th><th>Correction</th><th>Corrective action</th><th>Target date</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      ${top5.map(([defect,count])=>{
+        const t = state.topDefects.find(x=>x.defect===defect) || {};
+        const editable = f=>isAdmin ? `<input type="text" style="min-width:110px;" data-topdefect="${esc(defect)}" data-field="${f}" value="${esc(t[f]||'')}">` : esc(t[f]||'—');
+        return `<tr>
+          <td><b>${esc(defect)}</b></td><td class="mono">${count}</td>
+          <td>${editable('observation')}</td><td>${editable('rootCause')}</td>
+          <td>${editable('correction')}</td><td>${editable('correctiveAction')}</td>
+          <td>${isAdmin?`<input type="date" data-topdefect="${esc(defect)}" data-field="targetDate" value="${esc(t.targetDate||'')}">`:esc(t.targetDate||'—')}</td>
+          <td>${editable('responsibility')}</td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+  </table>`;
+}
+
+function buildDashboardCharts(){
+  Object.values(chartRefs).forEach(c=>c && c.destroy && c.destroy());
+  chartRefs = {};
+  if(typeof Chart==='undefined') return;
+  Chart.defaults.color = '#8B97A5';
+  Chart.defaults.font.family = "Bai Jamjuree";
+  Chart.defaults.borderColor = '#2A3340';
+
+  const {recs, rows} = getFilteredDashboardData();
+  const byMonth = {};
+  recs.forEach(r=>{ const m=r.date.slice(0,7); byMonth[m]=byMonth[m]||{units:0,ng:0}; byMonth[m].units++; });
+  rows.forEach(r=>{ if(r.status==='ng'){ const m=r.date.slice(0,7); byMonth[m]=byMonth[m]||{units:0,ng:0}; byMonth[m].ng++; }});
+  const months = Object.keys(byMonth).sort();
+  chartRefs.dpu = new Chart(el('chDpu'), {type:'bar', data:{labels:months, datasets:[{label:'DPU', data:months.map(m=>byMonth[m].units? +(byMonth[m].ng/byMonth[m].units).toFixed(2):0), backgroundColor:'#3B8EEA'}]}, options:baseOpts()});
+
+  // straight pass rate trend
+  const passByMonth = {};
+  recs.forEach(r=>{ const m=r.date.slice(0,7); passByMonth[m]=passByMonth[m]||{total:0,pass:0}; passByMonth[m].total++; if(r.overallStatus==='Pass') passByMonth[m].pass++; });
+  const pm = Object.keys(passByMonth).sort();
+  chartRefs.passTrend = new Chart(el('chPassTrend'), {type:'line', data:{labels:pm, datasets:[{label:'Pass rate %', data:pm.map(m=>Math.round(passByMonth[m].pass/passByMonth[m].total*100)), borderColor:'#33B074', backgroundColor:'#33B07433', tension:.3, fill:true}]}, options:baseOpts(100)});
+
+  // daily DPU / pass
+  const byDay = {};
+  recs.forEach(r=>{ byDay[r.date]=byDay[r.date]||{units:0,pass:0,ng:0}; byDay[r.date].units++; if(r.overallStatus==='Pass') byDay[r.date].pass++; });
+  rows.forEach(r=>{ if(r.status==='ng'){ byDay[r.date]=byDay[r.date]||{units:0,pass:0,ng:0}; byDay[r.date].ng++; }});
+  const days = Object.keys(byDay).sort().slice(-14);
+  chartRefs.daily = new Chart(el('chDaily'), {type:'line', data:{labels:days, datasets:[
+    {label:'Units passed', data:days.map(d=>byDay[d].pass), borderColor:'#33B074', tension:.3},
+    {label:'DPU', data:days.map(d=>byDay[d].units? +(byDay[d].ng/byDay[d].units).toFixed(2):0), borderColor:'#E0A030', tension:.3, yAxisID:'y1'}
+  ]}, options:{...baseOpts(), scales:{y:{beginAtZero:true},y1:{position:'right',beginAtZero:true,grid:{display:false}}}}});
+
+  // NG by gate
+  const ngByGate = GATE_IDS.map(g=> rows.filter(r=>r.gate===g && r.status==='ng').length);
+  chartRefs.gate = new Chart(el('chGate'), {type:'bar', data:{labels:GATE_IDS.map(g=>'G'+g), datasets:[{label:'NG count', data:ngByGate, backgroundColor:'#E5484D'}]}, options:baseOpts()});
+
+  // pareto
+  const defCounts = {};
+  rows.filter(r=>r.status==='ng' && r.defect).forEach(r=>{ defCounts[r.defect]=(defCounts[r.defect]||0)+1; });
+  const sorted = Object.entries(defCounts).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  let cum=0; const totalNG = sorted.reduce((s,x)=>s+x[1],0)||1;
+  const cumPct = sorted.map(x=>{ cum+=x[1]; return Math.round(cum/totalNG*100); });
+  chartRefs.pareto = new Chart(el('chPareto'), {type:'bar', data:{labels:sorted.map(x=>x[0]), datasets:[
+    {type:'bar', label:'Occurrences', data:sorted.map(x=>x[1]), backgroundColor:'#3B8EEA'},
+    {type:'line', label:'Cumulative %', data:cumPct, borderColor:'#E0A030', yAxisID:'y1'}
+  ]}, options:{...baseOpts(), scales:{y:{beginAtZero:true}, y1:{position:'right',min:0,max:100,grid:{display:false}}}}});
+
+  // OK/NG/NA stacked by gate
+  const okArr=[],ngArr=[],naArr=[];
+  GATE_IDS.forEach(g=>{
+    okArr.push(rows.filter(r=>r.gate===g&&r.status==='ok').length);
+    ngArr.push(rows.filter(r=>r.gate===g&&r.status==='ng').length);
+    naArr.push(rows.filter(r=>r.gate===g&&r.status==='na').length);
+  });
+  chartRefs.status = new Chart(el('chStatus'), {type:'bar', data:{labels:GATE_IDS.map(g=>'G'+g), datasets:[
+    {label:'OK', data:okArr, backgroundColor:'#33B074', stack:'s'},
+    {label:'NG', data:ngArr, backgroundColor:'#E5484D', stack:'s'},
+    {label:'NA', data:naArr, backgroundColor:'#E0A030', stack:'s'},
+  ]}, options:{...baseOpts(), scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}});
+
+  // model pie
+  const byModel={}; recs.forEach(r=>byModel[r.model]=(byModel[r.model]||0)+1);
+  chartRefs.model = new Chart(el('chModel'), {type:'doughnut', data:{labels:Object.keys(byModel), datasets:[{data:Object.values(byModel), backgroundColor:['#3B8EEA','#33B074','#E0A030','#E5484D','#8B5CF6','#22B8CF']}]}, options:{plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10.5}}}}}});
+
+  // shift
+  const byShift={}; recs.forEach(r=>byShift[r.shift]=(byShift[r.shift]||0)+1);
+  chartRefs.shift = new Chart(el('chShift'), {type:'pie', data:{labels:Object.keys(byShift), datasets:[{data:Object.values(byShift), backgroundColor:['#3B8EEA','#E0A030','#33B074','#E5484D']}]}, options:{plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10.5}}}}}});
+
+  // waterfall-ish
+  const totalU = recs.length, passU = recs.filter(r=>r.overallStatus==='Pass').length, failU = recs.filter(r=>r.overallStatus==='Rejected').length, reworkU = recs.filter(r=>r.overallStatus==='Pending Rework').length;
+  chartRefs.waterfall = new Chart(el('chWaterfall'), {type:'bar', data:{labels:['Total','Pass','Rejected','In rework'], datasets:[{data:[totalU,passU,failU,reworkU], backgroundColor:['#3B8EEA','#33B074','#E5484D','#E0A030']}]}, options:{...baseOpts(), plugins:{legend:{display:false}}}});
+}
+function el(id){ return document.getElementById(id); }
+function baseOpts(maxY){
+  return {responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{labels:{boxWidth:10,font:{size:10.5}}}},
+    scales:{y:{beginAtZero:true, max:maxY, grid:{color:'#232B35'}}, x:{grid:{display:false}}}};
+}
+
+/* ============================================================
+   ADMIN
+   ============================================================ */
+function renderAdmin(){
+  const tabs = [
+    ['checkpoints','Checkpoints'],['recipients','Recipients & alerts'],['reports','Old check sheets'],
+    ['historical','Historical data'],['revisions','Revisions & master'],['settings','Settings'],
+  ];
+  return `
+  <div class="page-head"><div><h2>Administration</h2><p>Manage quality-gate checkpoints, notification recipients, historical corrections and system settings.</p></div></div>
+  <div class="tabs">${tabs.map(([id,label])=>`<div class="tab ${session.adminTab===id?'active':''}" data-action="adminTab" data-tab="${id}">${label}</div>`).join('')}</div>
+  ${adminTabContent()}
+  `;
+}
+function adminTabContent(){
+  if(session.adminTab==='checkpoints') return renderAdminCheckpoints();
+  if(session.adminTab==='recipients') return renderAdminRecipients();
+  if(session.adminTab==='reports') return renderAdminReports();
+  if(session.adminTab==='historical') return renderAdminHistorical();
+  if(session.adminTab==='revisions') return renderAdminRevisions();
+  if(session.adminTab==='settings') return renderAdminSettings();
+  return '';
+}
+
+function renderAdminCheckpoints(){
+  return `
+  <div class="grid grid-2">
+    ${GATE_IDS.map(g=>{
+      const cps = state.checkpoints[g];
+      const atCap = cps.length>=MAX_CHECKPOINTS_PER_GATE;
+      return `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div class="section-title" style="margin:0;">Gate ${g} · ${GATE_NAMES[g]}</div>
+          <span class="text-faint" style="font-size:11.5px;">${cps.length}/${MAX_CHECKPOINTS_PER_GATE}</span>
+        </div>
+        ${cps.map(c=>`
+          <div class="checkpoint-list-item">
+            <input type="text" value="${esc(c.text)}" data-action="editCheckpointText" data-gate="${g}" data-cp="${c.id}">
+            <label class="inline"><input type="checkbox" ${c.active!==false?'checked':''} data-action="toggleCheckpointActive" data-gate="${g}" data-cp="${c.id}"> Active</label>
+            <button class="icon-btn" data-action="deleteCheckpoint" data-gate="${g}" data-cp="${c.id}">✕</button>
+          </div>`).join('')}
+        <button class="btn btn-sm" style="margin-top:6px;" data-action="addCheckpoint" data-gate="${g}" ${atCap?'disabled':''}>+ Add checkpoint</button>
+        ${atCap?`<div class="cap-note">Maximum of ${MAX_CHECKPOINTS_PER_GATE} checkpoints reached for this gate.</div>`:''}
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function renderAdminRecipients(){
+  return `
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="section-title">Notification recipients</div>
+      <p class="text-dim" style="font-size:12.5px;">
+        Automated alerts fire when the same defect occurs ${REWORK_NOTIFY_THRESHOLD}+ times within one day and shift.
+        Sending real email requires a backend service (Gmail API) — this prototype logs what would be sent.
+      </p>
+      ${state.recipients.map((r,i)=>`
+        <div class="checkpoint-list-item">
+          <input type="text" value="${esc(r)}" data-action="editRecipient" data-idx="${i}">
+          <button class="icon-btn" data-action="deleteRecipient" data-idx="${i}">✕</button>
+        </div>`).join('')}
+      <button class="btn btn-sm" data-action="addRecipient">+ Add recipient</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Notification log</div>
+      ${state.notifications.length ? `
+      <table><thead><tr><th>Date</th><th>Gate</th><th>Defect</th><th>Shift</th></tr></thead>
+      <tbody>${state.notifications.slice().reverse().slice(0,12).map(n=>`<tr><td>${esc(n.date)}</td><td>G${n.gate}</td><td>${esc(n.defect)}</td><td>${esc(n.shift)}</td></tr>`).join('')}</tbody></table>
+      ` : `<div class="empty">No repeated-defect notifications triggered yet.</div>`}
+    </div>
+  </div>`;
+}
+
+function renderAdminReports(){
+  const recs = allRecords().sort((a,b)=>b.date.localeCompare(a.date));
+  return `
+  <div class="card">
+    <div class="section-title">Old check sheets</div>
+    ${recs.length ? `
+    <table>
+      <thead><tr><th>Serial / Pack No.</th><th>Model</th><th>Date</th><th>Shift</th><th>Status</th><th></th><th></th></tr></thead>
+      <tbody>
+        ${recs.map(r=>`<tr>
+          <td class="mono">${esc(r.serial)}</td><td>${esc(r.model)}</td><td>${esc(r.date)}</td><td>${esc(r.shift)}</td>
+          <td>${statusBadge(r.overallStatus)}</td>
+          <td><button class="btn btn-sm" data-action="downloadPdf" data-serial="${esc(r.serial)}">Download PDF</button></td>
+          <td><button class="btn btn-sm" style="border-color:var(--ng); color:var(--ng-text);" data-action="deletePack" data-serial="${esc(r.serial)}">Delete</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>` : `<div class="empty">No inspection reports generated yet.</div>`}
+  </div>`;
+}
+
+function renderAdminHistorical(){
+  return `
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="section-title">Export for correction</div>
+      <p class="text-dim" style="font-size:12.5px;">Download all checkpoint results as an Excel template, edit the <b>Status</b> / <b>Defect</b> columns, then re-upload. Every change is written to the revision log with your name, reason and approver.</p>
+      <button class="btn" data-action="exportHistoricalTemplate">⬇ Download historical data (.xlsx)</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Import corrections</div>
+      <div class="field"><label>Prepared by</label><input type="text" id="histPreparedBy" placeholder="Your name"></div>
+      <div class="field"><label>Approved by</label><input type="text" id="histApprovedBy" placeholder="Approver name"></div>
+      <div class="field"><label>Reason for change</label><input type="text" id="histReason" placeholder="e.g. Corrected mis-scanned defect type"></div>
+      <button class="btn btn-primary" data-action="triggerHistoricalUpload">⬆ Upload corrected .xlsx</button>
+    </div>
+  </div>`;
+}
+
+function renderAdminRevisions(){
+  return `
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="section-title">Propose master checkpoint change</div>
+      <p class="text-dim" style="font-size:12.5px;">Records a checkpoint-master revision request. In production this routes to the approver by Gmail; here it queues below for one-click approval.</p>
+      <div class="field"><label>Summary of change</label><input type="text" id="revSummary" placeholder="e.g. Added new checkpoint to Gate 4"></div>
+      <div class="field"><label>Details</label><textarea id="revDetails" rows="3" placeholder="Describe exactly what changed and why"></textarea></div>
+      <div class="field"><label>Prepared by</label><input type="text" id="revPreparedBy"></div>
+      <div class="field"><label>Approved by (approver name)</label><input type="text" id="revApprovedBy"></div>
+      <button class="btn btn-primary" data-action="queueRevision">Submit for approval</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Revision log</div>
+      ${state.revisions.length ? `
+      <table><thead><tr><th>ID</th><th>Summary</th><th>By</th><th>Date</th><th>Status</th><th></th></tr></thead>
+      <tbody>${state.revisions.slice().reverse().map(r=>`
+        <tr>
+          <td class="mono">#${r.id}</td><td>${esc(r.summary)}</td><td>${esc(r.by)}</td><td>${esc(r.date)}</td>
+          <td>${r.status==='approved'?'<span class="badge badge-ok">APPROVED</span>':'<span class="badge badge-pending">PENDING</span>'}</td>
+          <td>${r.status!=='approved'?`<button class="btn btn-sm" data-action="approveRevision" data-id="${r.id}">Approve</button>`:''}</td>
+        </tr>`).join('')}</tbody></table>
+      ` : `<div class="empty">No revisions logged yet.</div>`}
+    </div>
+  </div>`;
+}
+
+function renderAdminSettings(){
+  const s = state.settings;
+  return `
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="section-title">Company &amp; branding</div>
+      <div class="field"><label>Company name</label><input type="text" id="setCompanyName" value="${esc(s.companyName)}"></div>
+      <div class="field">
+        <label>Company logo</label>
+        <div class="file-drop" data-action="triggerLogoUpload">
+          ${s.logo ? `<img src="${s.logo}" style="height:40px;">` : 'Click to upload logo (PNG/JPG)'}
+        </div>
+      </div>
+      <button class="btn btn-sm" data-action="saveCompanySettings">Save</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Admin login</div>
+      <div class="field"><label>Admin ID</label><input type="text" id="setAdminId" value="${esc(s.adminId)}"></div>
+      <div class="field"><label>Password</label><input type="password" id="setAdminPin" value="${esc(s.adminPassword)}"></div>
+      <button class="btn btn-sm" data-action="saveAdminPin">Update admin login</button>
+      <hr class="rule">
+      <div class="section-title">Shifts</div>
+      ${s.shifts.map((sh,i)=>`<div class="checkpoint-list-item"><input type="text" value="${esc(sh)}" data-action="editShift" data-idx="${i}"><button class="icon-btn" data-action="deleteShift" data-idx="${i}">✕</button></div>`).join('')}
+      <button class="btn btn-sm" data-action="addShift">+ Add shift</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Models / variants</div>
+      ${s.models.map((m,i)=>`<div class="checkpoint-list-item"><input type="text" value="${esc(m)}" data-action="editModel" data-idx="${i}"><button class="icon-btn" data-action="deleteModel" data-idx="${i}">✕</button></div>`).join('')}
+      <button class="btn btn-sm" data-action="addModel">+ Add model</button>
+    </div>
+    <div class="card">
+      <div class="section-title">About this prototype</div>
+      <p class="text-dim" style="font-size:12.5px;">
+        This is a client-side prototype of the specified workflow. Running it fully in production would also need:
+        a packaged desktop shell (e.g. Electron) for the offline .exe requirement, a Google Drive API backend for
+        real cloud sync of PDFs / master files, and a Gmail-sending backend for the approval-routing and
+        repeated-defect emails. All of that is stubbed here with local storage and download buttons so the
+        workflow can be fully exercised end-to-end.
+      </p>
+    </div>
+    <div class="card" style="border-color:#5A2226;">
+      <div class="section-title" style="color:var(--ng-text);">Danger zone</div>
+      <p class="text-dim" style="font-size:12.5px;">
+        Permanently clears every pack inspection record, PDF report reference, notification log entry and the
+        Top-5 defect table. Checkpoints, recipients, admin login, company/branding and shift/model settings are
+        <b>not</b> affected. This cannot be undone.
+      </p>
+      <button class="btn" style="border-color:var(--ng); color:var(--ng-text);" data-action="clearInspectionData">Clear all inspection data</button>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   ACTIONS
+   ============================================================ */
+const actions = {
+  pickRole(t){ session._pickedRole = t.dataset.role; session._loginError=null; render(); },
+  doLogin(){
+    const role = session._pickedRole || 'user';
+    const idEl = document.getElementById('loginId');
+    const idVal = (idEl.value||'').trim();
+    session._loginId = idVal;
+    if(!idVal){ session._loginError = 'Enter your '+(role==='admin'?'Admin ID':'Operator ID')+'.'; render(); return; }
+    if(role==='admin'){
+      const pin = document.getElementById('loginPin').value;
+      if(idVal !== state.settings.adminId || pin !== state.settings.adminPassword){ session._loginError = 'Incorrect admin ID or password.'; render(); return; }
+      session.role='admin'; session.operatorId=idVal; session.shiftAtLogin=null;
+    }else{
+      const shift = document.getElementById('loginShift').value;
+      session.role='user'; session.operatorId=idVal; session.shiftAtLogin=shift;
+    }
+    session.route='inspection';
+    render();
+  },
+  logout(){ session.role=null; session.activeSerial=null; render(); },
+  nav(t){ session.route = t.dataset.route; session.activeSerial=null; render(); },
+  newScan(){ session.activeSerial=null; render(); },
+  resumeSerial(t){ session.activeSerial = t.dataset.serial; render(); },
+
+  openScanner(){
+    session.showScanner = true; render();
+    setTimeout(startQrScanner, 50);
+  },
+  closeScanner(){ stopQrScanner(); session.showScanner=false; render(); },
+  closeScannerBackdrop(t,ev){ if(ev.target.classList.contains('modal-overlay')){ stopQrScanner(); session.showScanner=false; render(); } },
+  noopModal(){},
+  openManualScan(){ session.showManualScan=true; session._manualSerial=''; render(); },
+  closeManualScan(){ session.showManualScan=false; render(); },
+  closeManualBackdrop(e,ev){ if(ev.target.classList.contains('modal-overlay')){ session.showManualScan=false; render(); } },
+  submitManualScan(){
+    const serial = (document.getElementById('manualSerial').value||'').trim();
+    const model = document.getElementById('manualModel').value;
+    if(!serial){ toast('Enter a serial number', 'ng'); return; }
+    session.showManualScan=false;
+    handleScan(serial, model);
+  },
+
+  setCpStatus(t){
+    const rec = state.records[session.activeSerial];
+    const gate = +t.dataset.gate, cpId = t.dataset.cp, val = t.dataset.val;
+    const gr = rec.gates[gate];
+    const cp = gr.checkpoints.find(c=>c.id===cpId);
+    if(val==='ng'){
+      session.pendingNG = {gate, cp:cpId};
+      session._ngDefect = (DEFECTS_BY_GATE[gate]||['Other'])[0];
+      session._ngDefectOther=''; session._ngPhoto=null;
+      render(); return;
+    }
+    cp.status = val; cp.defect=null; cp.photo=null;
+    rec.updatedAt = Date.now();
+    persist(); render();
+  },
+  editNG(t){
+    const gate=+t.dataset.gate, cpId=t.dataset.cp;
+    const rec = state.records[session.activeSerial];
+    const cp = rec.gates[gate].checkpoints.find(c=>c.id===cpId);
+    session.pendingNG = {gate, cp:cpId};
+    session._ngDefect = cp.defect && !(DEFECTS_BY_GATE[gate]||[]).includes(cp.defect) ? 'Other' : (cp.defect||(DEFECTS_BY_GATE[gate]||['Other'])[0]);
+    session._ngDefectOther = session._ngDefect==='Other' ? cp.defect : '';
+    session._ngPhoto = cp.photo;
+    render();
+  },
+  cancelNG(){ session.pendingNG=null; render(); },
+  closeNGBackdrop(t,ev){ if(ev.target.classList.contains('modal-overlay')){ session.pendingNG=null; render(); } },
+  captureNGPhoto(){
+    session.capturedPhotoTarget = 'ng';
+    document.getElementById('photoInput').click();
+  },
+  saveNG(){
+    const {gate, cp:cpId} = session.pendingNG;
+    const select = document.getElementById('ngDefectSelect');
+    let defect = select.value;
+    if(defect==='Other'){
+      const otherVal = (document.getElementById('ngDefectOther')||{}).value || '';
+      defect = otherVal.trim() ? otherVal.trim() : 'Other';
+    }
+    const rec = state.records[session.activeSerial];
+    const cp = rec.gates[gate].checkpoints.find(c=>c.id===cpId);
+    cp.status='ng'; cp.defect=defect; cp.photo=session._ngPhoto;
+    rec.updatedAt = Date.now();
+    checkRepeatedDefect(rec, gate, defect);
+    session.pendingNG=null; session._ngPhoto=null;
+    persist(); render();
+  },
+
+  skipGate(t){
+    session.pendingSkipGate = +t.dataset.gate;
+    render();
+  },
+  cancelSkipGate(){ session.pendingSkipGate = null; render(); },
+  closeSkipBackdrop(t,ev){ if(ev.target.classList.contains('modal-overlay')){ session.pendingSkipGate=null; render(); } },
+  confirmSkipGate(){
+    const gate = session.pendingSkipGate;
+    session.pendingSkipGate = null;
+    performSkipGate(gate);
+  },
+  submitGate(t){
+    const gate = +t.dataset.gate;
+    const rec = state.records[session.activeSerial];
+    const gr = rec.gates[gate];
+    if(!gr.checkpoints.every(c=>c.status)){ toast('Answer every checkpoint first', 'ng'); return; }
+    const anyNG = gr.checkpoints.some(c=>c.status==='ng');
+    if(anyNG){ render(); return; } // decision block handles it
+    gr.status='pass';
+    advanceGate(rec, gate);
+  },
+  decideGate(t){
+    const gate = +t.dataset.gate, decision = t.dataset.decision;
+    const rec = state.records[session.activeSerial];
+    const gr = rec.gates[gate];
+    gr.status='ng'; gr.decision=decision;
+    if(decision==='reject'){
+      rec.overallStatus='Rejected'; rec.completedDate=todayISO();
+      persist(); toast('Pack rejected.', 'ng');
+      generatePackPDF(rec);
+      render();
+    }else{
+      rec.overallStatus='Pending Rework'; rec.reworkGate=gate;
+      persist(); toast('Pack routed for rework.', 'warn');
+      generatePackPDF(rec);
+      render();
+    }
+  },
+
+  reworkSetOk(t){
+    const rec = state.records[session.activeSerial];
+    const gr = rec.gates[rec.reworkGate];
+    const cp = gr.checkpoints.find(c=>c.id===t.dataset.cp);
+    cp.status='ok';
+    render();
+  },
+  captureReworkPhoto(){ session.capturedPhotoTarget='rework'; document.getElementById('photoInput').click(); },
+  submitRework(){
+    const rec = state.records[session.activeSerial];
+    const gr = rec.gates[rec.reworkGate];
+    const modId = (document.getElementById('reworkModifierId').value||'').trim();
+    if(!modId){ toast('Enter a Modifier ID', 'ng'); return; }
+    if(!allCheckpointsOk(gr)){ toast('All checkpoints must be OK to resume', 'ng'); return; }
+    const photo = session.pendingReworkPhoto || rec.reworkPhoto;
+    if(!photo){ toast('Attach a rework completion photo', 'ng'); return; }
+    gr.status='pass'; gr.reworkPhoto=photo; gr.reworkModifier=modId; gr.reworkDate=nowStamp();
+    rec.modifierId = modId; rec.reworkPhoto=photo; rec.wasReworked=true;
+    rec.overallStatus='In Progress';
+    session.pendingReworkPhoto=null;
+    advanceGate(rec, rec.reworkGate);
+  },
+
+  downloadPdf(t){ const rec = state.records[t.dataset.serial]; if(rec) generatePackPDF(rec); },
+
+  adminTab(t){ session.adminTab = t.dataset.tab; render(); },
+  addCheckpoint(t){
+    const g = +t.dataset.gate;
+    if(state.checkpoints[g].length>=MAX_CHECKPOINTS_PER_GATE){ toast('Max 30 checkpoints per gate', 'ng'); return; }
+    state.checkpoints[g].push({id:uid('cp'), text:'New checkpoint', active:true});
+    persist(); render();
+  },
+  editCheckpointText(t){
+    const g=+t.dataset.gate, id=t.dataset.cp;
+    const c = state.checkpoints[g].find(x=>x.id===id);
+    c.text = t.value; persist();
+  },
+  toggleCheckpointActive(t){
+    const g=+t.dataset.gate, id=t.dataset.cp;
+    const c = state.checkpoints[g].find(x=>x.id===id);
+    c.active = t.checked; persist();
+  },
+  deleteCheckpoint(t){
+    const g=+t.dataset.gate, id=t.dataset.cp;
+    if(state.checkpoints[g].length<=1){ toast('A gate needs at least one checkpoint', 'ng'); return; }
+    state.checkpoints[g] = state.checkpoints[g].filter(x=>x.id!==id);
+    persist(); render();
+  },
+
+  addRecipient(){ state.recipients.push('new@company.com'); persist(); render(); },
+  editRecipient(t){ state.recipients[+t.dataset.idx] = t.value; persist(); },
+  deleteRecipient(t){ state.recipients.splice(+t.dataset.idx,1); persist(); render(); },
+
+  exportMonthlyMaster(){ exportMonthlyMasterExcel(); },
+  exportHistoricalTemplate(){ exportHistoricalXlsx(); },
+  triggerHistoricalUpload(){
+    const prep = document.getElementById('histPreparedBy').value.trim();
+    const appr = document.getElementById('histApprovedBy').value.trim();
+    const reason = document.getElementById('histReason').value.trim();
+    if(!prep || !appr || !reason){ toast('Fill Prepared by, Approved by and Reason first', 'ng'); return; }
+    session._histMeta = {prep, appr, reason};
+    document.getElementById('excelInput').click();
+  },
+
+  queueRevision(){
+    const summary = document.getElementById('revSummary').value.trim();
+    const details = document.getElementById('revDetails').value.trim();
+    const prep = document.getElementById('revPreparedBy').value.trim();
+    const appr = document.getElementById('revApprovedBy').value.trim();
+    if(!summary || !prep || !appr){ toast('Fill summary, prepared by and approved by', 'ng'); return; }
+    state.revisions.push({id:state.nextRevisionId++, summary, details, by:prep, approver:appr, date:todayISO(), status:'pending'});
+    persist(); toast('Revision queued for approval — a Gmail approval request would be sent to '+appr+'.', 'ok');
+    render();
+  },
+  approveRevision(t){
+    const rev = state.revisions.find(r=>r.id===+t.dataset.id);
+    rev.status='approved'; rev.approvedDate=todayISO();
+    persist(); toast('Revision #'+rev.id+' approved.', 'ok'); render();
+  },
+
+  triggerLogoUpload(){ document.getElementById('photoInput').setAttribute('accept','image/*'); session.capturedPhotoTarget='logo'; document.getElementById('photoInput').removeAttribute('capture'); document.getElementById('photoInput').click(); },
+  saveCompanySettings(){ state.settings.companyName = document.getElementById('setCompanyName').value; persist(); toast('Saved', 'ok'); },
+  saveAdminPin(){
+    const newId = document.getElementById('setAdminId').value.trim();
+    const newPw = document.getElementById('setAdminPin').value;
+    if(!newId){ toast('Admin ID cannot be empty', 'ng'); return; }
+    state.settings.adminId = newId;
+    state.settings.adminPassword = newPw || state.settings.adminPassword;
+    persist(); toast('Admin login updated', 'ok');
+    render();
+  },
+  addShift(){ state.settings.shifts.push('Shift '+String.fromCharCode(65+state.settings.shifts.length)); persist(); render(); },
+  editShift(t){ state.settings.shifts[+t.dataset.idx]=t.value; persist(); },
+  deleteShift(t){ state.settings.shifts.splice(+t.dataset.idx,1); persist(); render(); },
+  addModel(){ state.settings.models.push('New-Model-'+(state.settings.models.length+1)); persist(); render(); },
+  editModel(t){ state.settings.models[+t.dataset.idx]=t.value; persist(); },
+  deleteModel(t){ state.settings.models.splice(+t.dataset.idx,1); persist(); render(); },
+  resetFilters(){ session.dashFilters={year:'',month:'',gate:'',shift:'',defect:'',pack:''}; render(); },
+  clearInspectionData(){ session.pendingClearData = true; render(); },
+  cancelClearData(){ session.pendingClearData = false; render(); },
+  closeClearDataBackdrop(t,ev){ if(ev.target.classList.contains('modal-overlay')){ session.pendingClearData=false; render(); } },
+  deletePack(t){ session.pendingDeletePack = t.dataset.serial; render(); },
+  cancelDeletePack(){ session.pendingDeletePack = null; render(); },
+  closeDeletePackBackdrop(t,ev){ if(ev.target.classList.contains('modal-overlay')){ session.pendingDeletePack=null; render(); } },
+  confirmDeletePack(){
+    const serial = session.pendingDeletePack;
+    if(!serial || !state.records[serial]){ session.pendingDeletePack=null; render(); return; }
+    delete state.records[serial];
+    state.oldReportsMeta = state.oldReportsMeta.filter(r=>r.serial!==serial);
+    if(session.activeSerial===serial) session.activeSerial=null;
+    session.pendingDeletePack = null;
+    state.revisions.push({id: state.nextRevisionId++, summary:'Pack record deleted: '+serial, details:'Deleted by admin from Old check sheets.', by: session.operatorId||'Admin', approver:'—', date:todayISO(), status:'approved'});
+    persist();
+    toast('Pack '+serial+' deleted.', 'ok');
+    render();
+  },
+  confirmClearData(){
+    const n = allRecords().length;
+    state.records = {};
+    state.oldReportsMeta = [];
+    state.notifications = [];
+    state.topDefects = [];
+    session.pendingClearData = false;
+    session.activeSerial = null;
+    state.revisions.push({id: state.nextRevisionId++, summary:'Inspection data cleared by admin', details:n+' pack record(s) deleted from Admin → Settings.', by: session.operatorId||'Admin', approver:'—', date:todayISO(), status:'approved'});
+    persist();
+    toast('All inspection data cleared ('+n+' pack record(s) removed).', 'ok');
+    render();
+  },
+};
+
+function performSkipGate(gate){
+  const rec = state.records[session.activeSerial];
+  if(!rec) return;
+  // Preserve whatever checkpoints already exist (and whatever OK/NG/NA answers were
+  // already captured on them) — skipping only bypasses the *remaining* unanswered ones,
+  // it never discards data already entered for this gate.
+  if(!rec.gates[gate]){
+    rec.gates[gate] = {status:'pending', checkpoints: activeCheckpoints(gate).map(c=>({id:c.id,text:c.text,status:null,defect:null,photo:null}))};
+  }
+  rec.gates[gate].status = 'skipped';
+  rec.gates[gate].skippedBy = session.operatorId;
+  rec.gates[gate].skippedAt = nowStamp();
+  toast('Gate '+gate+' skipped — any checkpoints already captured were kept.', 'warn');
+  advanceGate(rec, gate);
+}
+
+function advanceGate(rec, fromGate){
+  rec.updatedAt = Date.now();
+  if(fromGate>=6){
+    rec.overallStatus='Pass'; rec.completedDate=todayISO();
+    persist(); toast('Pack passed all 6 gates ✓', 'ok');
+    generatePackPDF(rec);
+    render(); return;
+  }
+  rec.currentGate = fromGate+1;
+  if(!rec.gates[rec.currentGate]){
+    rec.gates[rec.currentGate] = {status:'pending', checkpoints: activeCheckpoints(rec.currentGate).map(c=>({id:c.id,text:c.text,status:null,defect:null,photo:null}))};
+  }
+  persist(); render();
+}
+
+function checkRepeatedDefect(rec, gate, defect){
+  const day = rec.date, shift = rec.shift;
+  let count=1;
+  allRecords().forEach(r=>{
+    if(r.date===day && r.shift===shift){
+      GATE_IDS.forEach(g=>{
+        (r.gates[g]?.checkpoints||[]).forEach(c=>{ if(c.status==='ng' && c.defect===defect && !(r===rec && g===gate)) count++; });
+      });
+    }
+  });
+  if(count>=REWORK_NOTIFY_THRESHOLD){
+    state.notifications.push({date:day, shift, gate, defect, count});
+    toast('Repeated defect ('+defect+') ×'+count+' today/'+shift+' — notification queued to recipients.', 'warn');
+  }
+}
+
+/* ---------------------------- scanning ---------------------------- */
+function handleScan(serial, model){
+  session.showScanner=false; session.showManualScan=false; stopQrScanner();
+  let rec = state.records[serial];
+  if(rec){
+    if(rec.overallStatus==='Pass'){ session.activeSerial=serial; render(); toast('Duplicate: this serial already passed.', 'ng'); return; }
+    if(rec.overallStatus==='Rejected'){ session.activeSerial=serial; render(); toast('This serial was rejected. Duplicate blocked.', 'ng'); return; }
+    session.activeSerial=serial; render();
+    toast(rec.overallStatus==='Pending Rework' ? 'Reopening pack for rework.' : 'Resuming in-progress pack.', 'warn');
+    return;
+  }
+  rec = {
+    serial, packNumber:serial, model: model||state.settings.models[0], shift:session.shiftAtLogin||state.settings.shifts[0],
+    operatorId:session.operatorId, date:todayISO(), currentGate:1,
+    gates:{1:{status:'pending', checkpoints:activeCheckpoints(1).map(c=>({id:c.id,text:c.text,status:null,defect:null,photo:null}))}},
+    overallStatus:'In Progress', modifierId:null, completedDate:null, updatedAt:Date.now(),
+  };
+  state.records[serial]=rec;
+  persist();
+  session.activeSerial=serial;
+  render();
+}
+function startQrScanner(){
+  if(typeof Html5Qrcode==='undefined'){ toast('Scanner library unavailable — use manual entry.', 'ng'); return; }
+  try{
+    session.qrInstance = new Html5Qrcode('qrReader');
+    session.qrInstance.start(
+      {facingMode:'environment'}, {fps:10, qrbox:220},
+      (decodedText)=>{ handleScan(decodedText.trim(), null); },
+      ()=>{}
+    ).catch(()=>{ toast('Camera unavailable in this preview — use manual entry.', 'ng'); });
+  }catch(e){ toast('Camera unavailable in this preview — use manual entry.', 'ng'); }
+}
+function stopQrScanner(){
+  if(session.qrInstance){ try{ session.qrInstance.stop().then(()=>session.qrInstance.clear()).catch(()=>{}); }catch(e){} session.qrInstance=null; }
+}
+
+/* ---------------------------- photo capture wiring ---------------------------- */
+document.getElementById('photoInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  compressImage(file, 900, dataUrl=>{
+    if(session.capturedPhotoTarget==='ng'){ session._ngPhoto = dataUrl; render(); }
+    else if(session.capturedPhotoTarget==='rework'){ session.pendingReworkPhoto = dataUrl; render(); }
+    else if(session.capturedPhotoTarget==='logo'){ state.settings.logo = dataUrl; persist(); render(); }
+  });
+});
+
+/* ---------------------------- Excel: monthly master ---------------------------- */
+function exportMonthlyMasterExcel(){
+  const recs = allRecords();
+  if(!recs.length){ toast('No inspection data yet', 'ng'); return; }
+  const byMonth = {};
+  recs.forEach(r=>{ const m=r.date.slice(0,7); (byMonth[m]=byMonth[m]||[]).push(r); });
+  const months = Object.keys(byMonth).sort();
+  const month = months[months.length-1];
+  const label = monthLabel(month+'-01');
+  const monthRecs = byMonth[month].sort((a,b)=>a.date.localeCompare(b.date));
+
+  const aoa = [];
+  aoa.push(['Quality Gate','Checkpoint', ...monthRecs.map(r=>r.packNumber)]);
+  aoa.push(['','Date of Entry', ...monthRecs.map(r=>r.date)]);
+  aoa.push(['','Shift', ...monthRecs.map(r=>r.shift)]);
+  GATE_IDS.forEach(g=>{
+    activeCheckpoints(g).forEach(cp=>{
+      aoa.push([
+        'Gate '+g+' · '+GATE_NAMES[g],
+        cp.text,
+        ...monthRecs.map(r=>{
+          const gr = r.gates[g];
+          const c = gr && gr.checkpoints && gr.checkpoints.find(x=>x.id===cp.id);
+          if(!c || !c.status) return '';
+          return c.status.toUpperCase() + (c.defect ? (' — '+c.defect):'');
+        })
+      ]);
+    });
+  });
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, label.replace(/[:\\/?*\[\]]/g,''));
+  saveXlsx(wb, 'Dashboard '+label+'.xlsx');
+  toast('Monthly master exported for '+label, 'ok');
+}
+
+/* ---------------------------- Excel: historical edit ---------------------------- */
+function exportHistoricalXlsx(){
+  const rows = gateRecordsFlat();
+  if(!rows.length){ toast('No data to export', 'ng'); return; }
+  const aoa = [['Serial','PackNumber','Model','Shift','Date','Gate','CheckpointId','CheckpointText','Status','Defect','OperatorId']];
+  rows.forEach(r=>aoa.push([r.serial,r.packNumber,r.model,r.shift,r.date,r.gate,r.checkpointId,r.checkpointText,r.status,r.defect,r.operatorId]));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'HistoricalData');
+  saveXlsx(wb, 'historical-data-'+todayISO()+'.xlsx');
+}
+document.getElementById('excelInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const wb = XLSX.read(ev.target.result, {type:'array'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const data = XLSX.utils.sheet_to_json(ws, {defval:''});
+    let changed = 0;
+    data.forEach(row=>{
+      const rec = state.records[row.Serial];
+      if(!rec) return;
+      const gr = rec.gates[row.Gate];
+      if(!gr) return;
+      const cp = (gr.checkpoints||[]).find(c=>c.id===row.CheckpointId);
+      if(!cp) return;
+      const newStatus = String(row.Status||'').toLowerCase();
+      if(newStatus && newStatus!==cp.status){ cp.status=newStatus; cp.defect = row.Defect||cp.defect; changed++; }
+    });
+    const meta = session._histMeta || {prep:'Admin',appr:'Admin',reason:'Bulk correction'};
+    state.revisions.push({id:state.nextRevisionId++, summary:'Historical data correction ('+changed+' field(s))', details:meta.reason, by:meta.prep, approver:meta.appr, date:todayISO(), status:'approved'});
+    persist();
+    toast(changed+' field(s) updated — logged as revision #'+state.nextRevisionId, 'ok');
+    render();
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+/* ---------------------------- native (Android) file saving ---------------------------- */
+function isNativeApp(){ return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); }
+async function saveNativeFile(filename, base64){
+  const P = window.Capacitor.Plugins;
+  const r = await P.Filesystem.writeFile({path: filename, data: base64, directory: 'CACHE'});
+  await P.Share.share({title: filename, url: r.uri, dialogTitle: 'Save or share '+filename});
+}
+function saveXlsx(wb, filename){
+  if(isNativeApp()){
+    const b64 = XLSX.write(wb, {bookType:'xlsx', type:'base64'});
+    saveNativeFile(filename, b64).catch(e=>{ console.error(e); toast('Could not save the Excel file.', 'ng'); });
+  }else{ XLSX.writeFile(wb, filename); }
+}
+
+/* ---------------------------- PDF generation ---------------------------- */
+function triggerPdfDownload(doc, filename){
+  if(isNativeApp()){
+    try{
+      const b64 = doc.output('datauristring').split(',')[1];
+      saveNativeFile(filename, b64).catch(e=>{ console.error(e); toast('Could not save the PDF.', 'ng'); });
+      return true;
+    }catch(e){ console.error(e); toast('Could not create the PDF.', 'ng'); return false; }
+  }
+  // Strategy 1: normal jsPDF save (uses Blob + URL.createObjectURL under the hood).
+  try{
+    doc.save(filename);
+    return true;
+  }catch(e1){ console.warn('PDF save (blob) failed, trying fallback', e1); }
+  // Strategy 2: data-URI anchor download (avoids createObjectURL entirely).
+  try{
+    const dataUri = doc.output('datauristring');
+    const a = document.createElement('a');
+    a.href = dataUri; a.download = filename; a.style.display='none';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    return true;
+  }catch(e2){ console.warn('PDF save (data-uri) failed, trying fallback', e2); }
+  // Strategy 3: open the PDF in a new tab so the person can save it manually.
+  try{
+    const dataUri = doc.output('datauristring');
+    const win = window.open();
+    if(win){ win.document.write('<title>'+filename+'</title><iframe src="'+dataUri+'" style="border:0;position:fixed;inset:0;width:100%;height:100%;"></iframe>'); return true; }
+  }catch(e3){ console.warn('PDF save (new tab) failed', e3); }
+  toast('Could not auto-download the PDF in this environment. Use "Download PDF report" again, or allow downloads/pop-ups for this page.', 'ng');
+  return false;
+}
+function generatePackPDF(rec){
+  try{
+    if(typeof window.jspdf==='undefined'){ toast('PDF library unavailable — check your internet connection.', 'ng'); return; }
+    const {jsPDF} = window.jspdf;
+    const doc = new jsPDF();
+    const s = state.settings;
+    let y = 16;
+    doc.setFontSize(14); doc.setFont(undefined,'bold');
+    doc.text(s.companyName || 'Qualicatch Assembly', 14, y);
+    doc.setFontSize(10); doc.setFont(undefined,'normal');
+    doc.text('Quality Gate Pack Inspection Report', 14, y+6);
+    doc.setFontSize(9); doc.setTextColor(120);
+    doc.text('Generated: '+nowStamp(), 196, y, {align:'right'});
+    doc.setTextColor(0);
+    y+=16;
+
+    doc.setFontSize(10);
+    const metaLines = [
+      ['Pack Number', rec.packNumber], ['Serial Number', rec.serial], ['Model / Variant', rec.model],
+      ['Date', rec.date], ['Shift', rec.shift], ['Operator ID', rec.operatorId],
+      ['Modifier ID', rec.modifierId||'—'], ['Overall Status', rec.overallStatus],
+    ];
+    metaLines.forEach((m,i)=>{
+      const col = i%2===0 ? 14 : 108;
+      const row = Math.floor(i/2);
+      doc.setFont(undefined,'bold'); doc.text(m[0]+':', col, y+row*7);
+      doc.setFont(undefined,'normal'); doc.text(String(m[1]), col+34, y+row*7);
+    });
+    y += Math.ceil(metaLines.length/2)*7 + 8;
+
+    const body = [];
+    GATE_IDS.forEach(g=>{
+      const gr = rec.gates[g];
+      if(!gr || gr.status==='pending') return;
+      const gateLabel = 'Gate '+g+' · '+GATE_NAMES[g] + (gr.status==='skipped' ? ' (Skipped)' : '');
+      const cps = gr.checkpoints || [];
+      if(!cps.length){
+        body.push([gateLabel, '—', gr.status==='skipped' ? 'SKIPPED' : '', '']);
+        return;
+      }
+      cps.forEach(cp=>{
+        const statusLabel = cp.status ? cp.status.toUpperCase() : (gr.status==='skipped' ? 'NOT ASSESSED (SKIPPED)' : '');
+        body.push([gateLabel, cp.text, statusLabel, cp.defect||'']);
+      });
+    });
+    if(typeof doc.autoTable==='function'){
+      doc.autoTable({
+        startY:y, head:[['Quality Gate','Checkpoint','Status','Defect']], body,
+        styles:{fontSize:8.5, cellPadding:2.5}, headStyles:{fillColor:[59,142,234]},
+        didParseCell: d=>{
+          if(d.section==='body' && d.column.index===2){
+            const v=d.cell.raw;
+            if(v==='NG') d.cell.styles.textColor=[200,40,40];
+            else if(v==='OK') d.cell.styles.textColor=[30,140,80];
+            else if(v==='NA') d.cell.styles.textColor=[190,140,20];
+            else if(typeof v==='string' && v.indexOf('SKIP')!==-1) d.cell.styles.textColor=[140,140,140];
+          }
+        }
+      });
+      y = doc.lastAutoTable.finalY + 10;
+    }else{
+      // fallback if the autotable plugin failed to load: plain text rows
+      doc.setFontSize(8.5); doc.setFont(undefined,'bold');
+      doc.text('Gate / Checkpoint', 14, y); doc.text('Status', 150, y); doc.text('Defect', 172, y);
+      y += 5; doc.setFont(undefined,'normal');
+      body.forEach(row=>{
+        if(y>270){ doc.addPage(); y=16; }
+        doc.text(String(row[0]+' — '+row[1]).slice(0,90), 14, y, {maxWidth:130});
+        doc.text(String(row[2]), 150, y);
+        doc.text(String(row[3]||''), 172, y, {maxWidth:24});
+        y += 6;
+      });
+      y += 6;
+    }
+
+    // NG photos
+    const ngShots = [];
+    GATE_IDS.forEach(g=>{ (rec.gates[g]?.checkpoints||[]).forEach(cp=>{ if(cp.status==='ng' && cp.photo) ngShots.push({label:'Gate '+g+' — '+(cp.defect||''), photo:cp.photo}); }); });
+    if(rec.reworkPhoto) ngShots.push({label:'Rework completion photo', photo:rec.reworkPhoto});
+
+    if(ngShots.length){
+      if(y>240){ doc.addPage(); y=16; }
+      doc.setFont(undefined,'bold'); doc.setFontSize(10.5); doc.text('Defect / Rework Photos', 14, y); y+=6;
+      let x=14;
+      ngShots.forEach((shot)=>{
+        if(x>150){ x=14; y+=48; }
+        if(y>250){ doc.addPage(); y=16; x=14; }
+        try{ doc.addImage(shot.photo, 'JPEG', x, y, 40, 40); }catch(e){ console.warn('addImage failed for a photo, skipping it', e); }
+        doc.setFontSize(7.5); doc.setFont(undefined,'normal');
+        doc.text(shot.label.slice(0,28), x, y+44, {maxWidth:42});
+        x += 46;
+      });
+    }
+
+    doc.setFontSize(8); doc.setTextColor(140);
+    doc.text('Report stored on Google Drive as '+rec.packNumber+'.pdf (backend sync required for live production use).', 14, 290);
+
+    triggerPdfDownload(doc, rec.packNumber+'.pdf');
+    if(!state.oldReportsMeta.find(r=>r.serial===rec.serial)) state.oldReportsMeta.push({serial:rec.serial, packNumber:rec.packNumber, date:rec.date, status:rec.overallStatus});
+    persist();
+  }catch(err){
+    console.error('generatePackPDF failed:', err);
+    toast('The inspection was saved, but the PDF report could not be generated. You can retry from "Download PDF report".', 'ng');
+  }
+}
+
+/* ---------------------------- post-render wiring ---------------------------- */
+function afterRender(){
+  if(session.route==='dashboard'){ setTimeout(buildDashboardCharts, 30); }
+}
+
+/* ---------------------------- global event delegation ---------------------------- */
+document.addEventListener('click', function(e){
+  const t = e.target.closest('[data-action]');
+  if(!t) return;
+  const fn = actions[t.dataset.action];
+  if(fn) fn(t, e);
+});
+document.addEventListener('keydown', function(e){
+  if(e.key==='Enter' && e.target && e.target.id==='manualSerial'){
+    e.preventDefault();
+    actions.submitManualScan();
+  }
+});
+document.addEventListener('change', function(e){
+  const t = e.target;
+  if(t.dataset && t.dataset.action && actions[t.dataset.action]){ actions[t.dataset.action](t, e); return; }
+  if(t.dataset && t.dataset.filter){ session.dashFilters[t.dataset.filter] = t.value; render(); return; }
+  if(t.dataset && t.dataset.topdefect){
+    const entry = state.topDefects.find(x=>x.defect===t.dataset.topdefect);
+    if(entry){ entry[t.dataset.field] = t.value; persist(); }
+    return;
+  }
+  if(t.id==='ngDefectSelect'){ session._ngDefect = t.value; render(); return; }
+  if(t.id==='ngDefectOther'){ session._ngDefectOther = t.value; return; }
+});
+
+/* re-render dashboard charts whenever route becomes dashboard */
+const _origRender = render;
+render = function(){ _origRender(); if(session.role) afterRender(); };
+
+boot();
+</script>
+</body>
+</html>
